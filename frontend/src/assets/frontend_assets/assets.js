@@ -131,14 +131,18 @@ export const menu_list = [
     },
     {
         menu_name: "Non-Vegetarian Specialties",
-        menu_image: menu_7
+        menu_image: chicken_menu
     },
     {
-        menu_name: "Chineese",
+        menu_name: "Pasta", menu_image: menu_7
+    }, {
+        menu_name: "Noodles", menu_image: menu_8
+    }, {
+        menu_name: "Chinese",
         menu_image: menu_8
     },
     {
-        menu_name: "Biriyani",
+        menu_name: "Biryani",
         menu_image: biriyani
     },
     {
@@ -371,7 +375,7 @@ export const food_list = [
         category: "Pasta"
     }, {
         _id: "29",
-        name: "Buttter Noodles",
+        name: "Butter Noodles",
         image: food_29,
         price: 14,
         description: "Food provides essential nutrients for overall health and well-being",

@@ -1,15 +1,16 @@
+import { matchesCategory } from "../menuSearch";
 import React, { useContext } from "react";
 import { StoreContext } from "../context/StoreContext";
 import { assets } from "../assets/frontend_assets/assets";
 
-const PopularPicks = () => {
+const PopularPicks = ({setCategory}) => {
   const { food_list, url } = useContext(StoreContext);
 
   // Pick one item from each major category
   const categories = [
     "Starters",
     "Chicken Dishes",
-    "Biriyani",
+    "Biryani",
     "Paneer",
     "Vegetarian Delights",
     "Drinks",
@@ -18,21 +19,10 @@ const PopularPicks = () => {
   ];
 
   const picks = [];
-  const seenCategories = new Set();
-
-  for (const item of food_list) {
-    // Match category loosely
-    const matchedCat = categories.find(
-      (cat) =>
-        item.category === cat ||
-        item.category?.toLowerCase().includes(cat.toLowerCase()) ||
-        cat.toLowerCase().includes(item.category?.toLowerCase())
-    );
-    if (matchedCat && !seenCategories.has(matchedCat)) {
-      seenCategories.add(matchedCat);
-      picks.push({ ...item, displayCategory: matchedCat });
-    }
-    if (picks.length >= 8) break;
+  for (const category of categories) {
+    const match = food_list.find(item => matchesCategory(item, category) &&
+      !picks.some(p => p._id === item._id));
+    if (match) picks.push({ ...match, displayCategory: category });
   }
 
   // Fallback: if we got fewer than 4, take first items
@@ -71,11 +61,10 @@ const PopularPicks = () => {
         {picks.map((item) => (
           <div
             key={item._id}
-            onClick={() =>
-              document
-                .getElementById("FoodDisplay")
-                ?.scrollIntoView({ behavior: "smooth" })
-            }
+            onClick={() => {
+              setCategory("All");
+              requestAnimationFrame(() => document.getElementById("dish-" + item._id)?.scrollIntoView({block:"center"}));
+            }}
             className="flex-shrink-0 w-[240px] rounded-2xl overflow-hidden shadow-lg hover:shadow-xl transition-all duration-300 cursor-pointer group bg-white"
           >
             {/* Image */}

@@ -16,11 +16,11 @@ const Home = () => {
   return (
     <div className='max-w-[1280px] mx-auto'>
       <Header openSearch={() => setOpen(true)}/>
-      <PopularPicks/>
+      <PopularPicks setCategory={setCategory}/>
       <WhyFeasto/>
       <SignupBanner/>
       <ExploreMenu category={category} setCategory={setCategory}/>
-      <FoodDisplay category={category}/>
+      <FoodDisplay category={category} setCategory={setCategory}/>
       <MobileApp/>
       <Chatbot resetCategory={() => setCategory("All")} open={open} setOpen={setOpen} />
     </div>

@@ -1,3 +1,4 @@
+import { localSearch, dietMatches } from "../menuSearch";
 import React, { useState, useRef, useEffect, useContext } from "react";
 import { FiMic, FiX, FiSend, FiSquare } from "react-icons/fi";
 import axios from "axios";
@@ -5,19 +6,6 @@ import { StoreContext } from "../context/StoreContext";
 import ChatMessage from "./ChatMessage";
 
 const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
-
-export function localSearch(menu, query) {
-  const text = query.toLowerCase();
-  const limit = text.match(/(under|below|up to|less than)\s*₹?\s*(\d+)/);
-  const words = text.replace(limit?.[0] || "", "").match(/[a-z]+/g) || [];
-  const terms = words.filter(w => !/^(i|a|an|the|want|please|find|me|some|show|can|you|have|like|for|give|recommend|rupees|food|dishes|menu|rs|anything|something|options)$/.test(w));
-  if (!terms.length && !limit && !words.includes("menu")) return [];
-  return menu.filter(item => {
-    if (limit && (limit[1] === "up to" ? item.price > +limit[2] : item.price >= +limit[2])) return false;
-    const fields = (item.name + " " + item.category).toLowerCase().split(/[^a-z]+/);
-    return terms.every(term => fields.some(word => word.replace(/s$/, "") === term.replace(/s$/, "")));
-  }).slice(0,6);
-}
 
 export default function Chatbot({open, setOpen, resetCategory}) {
   const { food_list, url, token } = useContext(StoreContext);
@@ -29,7 +17,7 @@ export default function Chatbot({open, setOpen, resetCategory}) {
   const mic = useRef(null);
   const list = useRef(null);
   useEffect(() => {
-    if (list.current) list.current.scrollTop = list.current.scrollHeight;
+    if (list.current) list.current.scrollTop = list.current.lastElementChild?.offsetTop || 0;
   }, [messages, open, busy]);
   useEffect(() => () => mic.current?.abort(), []);
 
@@ -42,10 +30,10 @@ export default function Chatbot({open, setOpen, resetCategory}) {
     setMessages(prev => [...prev.slice(-18), {text:query}]);
     let items = localSearch(food_list, query);
     let local = true;
-    if (token) {
+    if (token && !items.length) {
       try {
         const {data} = await axios.post(url + "/api/v1/food/search", {query}, {headers:{token}, timeout:10000});
-        const found = data.ids.map(id => food_list.find(d => d._id === id)).filter(Boolean);
+        const found = data.ids.map(id => food_list.find(d => d._id === id)).filter(d => d && dietMatches(d, query));
         if (found.length || !data.ids.length) {
           items = found;
           local = false;
@@ -54,7 +42,7 @@ export default function Chatbot({open, setOpen, resetCategory}) {
         // Basic menu matching remains available during service interruptions.
       }
     }
-    const text = items.length ? "Tap a dish to view it on the menu." : "No matches. Try a dish name or a budget like “under 200”.";
+    const text = items.length ? items.length + (items.length === 1 ? " match." : " matches.") + " Tap a dish to see it." : "No matches. Try a dish name or a budget like “under 200”.";
     setMessages(prev => [...prev, {bot:true, text:(local ? "Quick search · " : "") + text, items}]);
     setBusy(false);
   }
@@ -92,9 +80,9 @@ export default function Chatbot({open, setOpen, resetCategory}) {
       <h2 className="text-lg font-semibold">Ask Feasto</h2>
       <button onClick={close} aria-label="Close assistant"><FiX size={22}/></button>
     </div>
-    <div ref={list} className="flex-1 overflow-y-auto p-4" aria-live="polite">
-      <ChatMessage isBot message="What sounds good? Say a dish, category or budget." />
-      {!messages.length && ["Chicken biryani","Under ₹200","Salads"].map(q => <button key={q} disabled={!food_list.length || listening} className="text-sm rounded-full border px-3 py-2 mr-2 mb-2 hover:bg-orange-50" onClick={() => search(q)}>{q}</button>)}
+    <div ref={list} className="relative flex-1 overflow-y-auto p-4" aria-live="polite">
+      <ChatMessage isBot message="What sounds good? Try veg, non-veg, a dish or a budget." />
+      {!messages.length && ["Veg","Non-veg","Chicken biryani","Under ₹200","Salads"].map(q => <button key={q} disabled={!food_list.length || listening} className="text-sm rounded-full border px-3 py-2 mr-2 mb-2 hover:bg-orange-50" onClick={() => search(q)}>{q}</button>)}
       {messages.map((m,i) => <div key={i}>
         <ChatMessage isBot={m.bot} message={m.text}/>
         {m.items?.map(d => <button key={d._id} className="flex w-full items-center text-left gap-3 mb-2 p-2 border rounded-xl hover:bg-orange-50 text-sm" onClick={() => {
