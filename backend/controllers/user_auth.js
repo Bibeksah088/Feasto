@@ -33,10 +33,12 @@ exports.signup=async(req,res)=>{
                 message:'Please provide valid email'
             })
         }
-        if(typeof password !== 'string' || password.length<8){
+        if(typeof password !== 'string' || Array.from(password).length < 8 ||
+            !/[A-Z]/.test(password) || !/[a-z]/.test(password) ||
+            !/[0-9]/.test(password) || !/[\p{P}\p{S}]/u.test(password)){
             return res.status(400).json({
                 success:false,
-                message:'Password should be at least 8 characters'
+                message:'Use 8+ characters with uppercase, lowercase, a number and a symbol'
             })
         }
         let user_data=await findByEmail(email);

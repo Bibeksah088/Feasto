@@ -22,4 +22,5 @@ router.post("/add", upload.single("image"), addFood);
 router.get("/get", getAllFood);
 router.post("/remove", removeFood);
 
+router.post("/search", require("../middlewares/auth"), require("../controllers/menu_search"));
 module.exports = router;

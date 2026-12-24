@@ -1,3 +1,4 @@
+import Policy from "./Policy";
 import React, { useContext, useState } from "react";
 import { assets } from "../assets/frontend_assets/assets";
 import { StoreContext } from "../context/StoreContext";
@@ -15,6 +16,14 @@ const Login = () => {
   });
   const [confirmPassword, setConfirmPassword] = useState("");
 
+  const checks = [
+    ["8+ characters", Array.from(data.password).length >= 8],
+    ["Uppercase (A–Z)", /[A-Z]/.test(data.password)],
+    ["Lowercase (a–z)", /[a-z]/.test(data.password)],
+    ["Number (0–9)", /[0-9]/.test(data.password)],
+    ["Symbol (!@#…)", /[\p{P}\p{S}]/u.test(data.password)]
+  ];
+  const complete = checks.filter(([, met]) => met).length;
   const OnchangeHandler = (event) => {
     const name = event.target.name;
     const value = event.target.value;
@@ -30,8 +39,8 @@ const Login = () => {
       return;
     }
 
-    if (currState === "Signup" && data.password.length < 8) {
-      toast.error("Password must be at least 8 characters");
+    if (currState === "Signup" && complete < checks.length) {
+      toast.error("Complete all five password requirements");
       return;
     }
 
@@ -65,12 +74,12 @@ const Login = () => {
     <div className="fixed inset-0 bg-black/70 z-[60] flex justify-center items-start overflow-y-auto py-4 backdrop-blur-sm">
       <form
         onSubmit={onSubmit}
-        className="my-auto w-[90%] max-w-[420px] rounded-2xl bg-white p-8 flex flex-col gap-5 shadow-2xl animate-fadein"
+        className="my-auto w-[90%] max-w-[420px] rounded-2xl bg-white p-6 flex flex-col gap-4 shadow-2xl animate-fadein"
       >
         {/* Header */}
         <div className="flex justify-between items-center">
           <div>
-            <h1 className="text-3xl font-bold text-gray-800">{currState}</h1>
+            <h1 className="text-3xl font-bold text-gray-800">{currState === "Login" ? "Sign in" : "Create account"}</h1>
             <p className="text-sm text-gray-500 mt-1">
               {currState === "Login"
                 ? "Welcome back to Feasto!"
@@ -113,13 +122,25 @@ const Login = () => {
         <input
           type="password"
           placeholder="Password"
-          name="password"
+          name="password" autoComplete={currState === "Signup" ? "new-password" : "current-password"} aria-describedby="password-checks"
           value={data.password}
           onChange={OnchangeHandler}
           required
           className="w-full h-12 border border-gray-300 rounded-xl px-4 text-sm focus:outline-none focus:border-[#f7983f] focus:ring-1 focus:ring-[#f7983f] transition"
         />
 
+        {(currState === "Signup" || data.password) && (
+          <div id="password-checks" className="bg-gray-50 rounded-xl p-3 text-xs">
+            <p aria-live="polite" className="font-semibold mb-2">
+              {currState === "Login" ? "New account rules only · " : "Password requirements · "}{complete}/5 met
+            </p>
+            <ul className="grid grid-cols-2 gap-1">
+              {checks.map(([label, met]) => <li key={label} className={met ? "text-green-700" : "text-gray-600"}>
+                <span aria-hidden="true">{met ? "✓ " : "○ "}</span><span className="sr-only">{met ? "Met " : "Missing "}</span>{label}
+              </li>)}
+            </ul>
+          </div>
+        )}
         {/* Confirm Password — only on Signup */}
         {currState === "Signup" && (
           <input
@@ -137,12 +158,10 @@ const Login = () => {
         )}
 
         {currState === "Signup" && (
-          <label className="flex items-start gap-2 cursor-pointer">
-            <input type="checkbox" className="w-4 h-4 mt-0.5 accent-[#f7983f]" required />
-            <span className="text-xs text-gray-500">
-              By continuing, I agree to the Terms of Service and Privacy Policy
-            </span>
-          </label>
+          <div className="flex items-start gap-2 text-xs text-gray-600">
+            <input id="accept" type="checkbox" className="w-4 h-4 accent-orange-600" required />
+            <div><label htmlFor="accept">I agree to the </label><Policy /> and <Policy privacy />.</div>
+          </div>
         )}
 
         {/* Submit Button */}
@@ -152,7 +171,7 @@ const Login = () => {
           className={`w-full h-12 rounded-xl text-white font-semibold text-base transition ${
             loading
               ? "bg-gray-400 cursor-not-allowed"
-              : "bg-[#f7983f] hover:bg-[#e8892f] active:scale-[0.98]"
+              : "bg-orange-700 hover:bg-orange-800 active:scale-[0.98]"
           }`}
         >
           {loading ? "Please wait..." : currState === "Login" ? "Sign In" : "Create Account"}

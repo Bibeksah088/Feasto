@@ -10,7 +10,7 @@ const FoodItem = ({ _id, name, image, price, description }) => {
     : url + "/images/" + image;
 
   return (
-    <div className='flex flex-col gap-[4px] mt-[20px] shadow-xl rounded-lg'>
+    <div id={"dish-"+_id} className="flex flex-col gap-1 mt-5 border shadow-sm hover:shadow-lg transition rounded-2xl overflow-hidden">
       <div className='relative'>
         <img
           src={imageUrl}

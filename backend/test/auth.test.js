@@ -27,7 +27,7 @@ test('signup and login through the user routes', async t => {
     await require('node:events').once(server, 'listening');
     t.after(() => server.close());
     const base = 'http://127.0.0.1:' + server.address().port + '/api/v1/user/';
-    const credentials = { name:'Test', email:' User@Example.com ', password:'test-only-password' };
+    const credentials = { name:'Test', email:' User@Example.com ', password:'Test-only-password1' };
     async function post(path, changes, status) {
         const response = await fetch(base + path, {
             method:'POST', headers:{'Content-Type':'application/json'},
@@ -43,7 +43,9 @@ test('signup and login through the user routes', async t => {
     await post('signup', {}, 500);
     assert.equal(users.length, 0);
     process.env.JWT_SECRET = 'isolated-test-key';
-    await post('signup', {password:'short'}, 400);
+    for (const password of ['Aa1!', 'lowercase1!', 'UPPERCASE1!', 'NoNumber!', 'NoSymbol1']) {
+        await post('signup', {password}, 400);
+    }
     assert.equal(users.length, 0);
     const created = await post('signup', {}, 200);
     assert.equal(users[0].email, 'user@example.com');

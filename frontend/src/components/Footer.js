@@ -1,3 +1,4 @@
+import Policy from "./Policy"
 import React from 'react'
 import { assets } from '../assets/frontend_assets/assets'
 
@@ -22,7 +23,7 @@ const Footer = () => {
                     <p className='text-sm'>Home</p>
                     <p className='text-sm'>Menu</p>
                     <p className='text-sm'>About Us</p>
-                    <p className='text-sm'>Privacy Policy</p>
+                    <div className="flex flex-col items-start gap-1 text-sm"><Policy /><Policy privacy /></div>
                 </div>
             </div>
 

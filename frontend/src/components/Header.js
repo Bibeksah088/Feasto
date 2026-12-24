@@ -1,25 +1,15 @@
-import React from 'react'
-import { assets } from '../assets/frontend_assets/assets'
+import React from "react";
+import { assets } from "../assets/frontend_assets/assets";
+import { FiArrowRight, FiMic } from "react-icons/fi";
 
-const Header = () => {
-  return (
-    <div style={{ backgroundImage: `url(${assets.headerBI})`}} className='h-[38vw] bg-cover bg-center p-[1.5rem] m-[25px] auto rounded-md '>
-       <div className='p-[2.2rem] flex flex-col gap-[4rem] pt-[7%] animate-fadein'>
-          <h1 className='text-4xl md:text-5xl font-bold text-white'>The best food waiting for you</h1>
-          {/* Only show description and button on screens medium and above */}
-        <p className="hidden xl:block text-white max-w-full sm:max-w-[650px] text-[18px]">
-          Feasto brings your favorite meals right to your doorstep with just a few clicks. Enjoy a wide selection of restaurants and dishes, all tailored to your taste. With fast, reliable delivery and a seamless ordering experience, Feasto makes dining in as delightful as dining out.
-        </p>
-        <button
-          onClick={() => document.getElementById("ExploreMenu").scrollIntoView({ behavior: "smooth" })}
-          className="hidden sm:block bg-[#f7983f] text-black rounded-lg p-2 w-[150px]"
-        >
-          View Menu
-        </button>
-
-       </div>
+export default function Header({ openSearch }) {
+  return <section style={{backgroundImage: "linear-gradient(90deg,rgba(36,17,8,.86),rgba(36,17,8,.22)),url("+assets.headerBI+")"}}
+    className="mx-4 md:mx-[30px] rounded-3xl bg-cover bg-center px-6 py-12 md:p-16 text-white">
+    <p className="uppercase tracking-[.2em] text-xs font-semibold text-orange-200">Feasto delivery</p>
+    <h1 className="text-4xl md:text-6xl font-bold tracking-tight mt-4 max-w-lg">What are you craving today?</h1>
+    <div className="flex flex-wrap gap-3 mt-8">
+      <a href="#ExploreMenu" className="rounded-full bg-white text-gray-900 px-5 py-3 flex items-center gap-2 font-semibold hover:bg-orange-100">Browse menu <FiArrowRight /></a>
+      <button onClick={openSearch} className="rounded-full bg-orange-700 hover:bg-orange-800 px-5 py-3 flex items-center gap-2 font-semibold"><FiMic /> Voice search</button>
     </div>
-  )
+  </section>;
 }
-
-export default Header

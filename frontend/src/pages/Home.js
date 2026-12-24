@@ -1,4 +1,4 @@
-import React, { useContext } from 'react'
+import React from 'react'
 import Header from '../components/Header'
 import ExploreMenu from '../components/ExploreMenu'
 import { useState } from 'react'
@@ -8,22 +8,21 @@ import Chatbot from '../components/Chatbot'
 import PopularPicks from '../components/PopularPicks'
 import WhyFeasto from '../components/WhyFeasto'
 import SignupBanner from '../components/SignupBanner'
-import { StoreContext } from '../context/StoreContext'
 
 const Home = () => {
   const [category, setCategory] = useState('All');
-  const { token } = useContext(StoreContext);
+  const [open, setOpen] = useState(false);
 
   return (
     <div className='max-w-[1280px] mx-auto'>
-      <Header/>
+      <Header openSearch={() => setOpen(true)}/>
       <PopularPicks/>
       <WhyFeasto/>
       <SignupBanner/>
       <ExploreMenu category={category} setCategory={setCategory}/>
       <FoodDisplay category={category}/>
       <MobileApp/>
-      {token && <Chatbot />}
+      <Chatbot resetCategory={() => setCategory("All")} open={open} setOpen={setOpen} />
     </div>
   )
 }
