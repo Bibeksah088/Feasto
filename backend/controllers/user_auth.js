@@ -4,25 +4,42 @@ const bcrypt=require('bcryptjs');
 const jwt=require('jsonwebtoken');
 
 const createToken=(id)=>{
+    if (!process.env.JWT_SECRET) {
+        throw new Error('JWT_SECRET is missing');
+    }
     return jwt.sign({id},process.env.JWT_SECRET)
+}
+
+const findByEmail = email => user.findOne({email}).collation({locale:'en', strength:2});
+
+function authError(res, err) {
+    console.error('Authentication failed:', process.env.JWT_SECRET ? err.name : 'JWT_SECRET is missing');
+    return res.status(500).json({
+        success:false,
+        message:'Account service unavailable. Please try again later.'
+    });
 }
 
 exports.signup=async(req,res)=>{
     try{
-        const {name,email,password}=req.body;
+        const {name,password}=req.body;
+        const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+        if(typeof name !== 'string' || !name.trim()){
+            return res.status(400).json({success:false, message:'Please provide your name'});
+        }
         if(!validator.isEmail(email)){
             return res.status(400).json({
                 success:false,
                 message:'Please provide valid email'
             })
         }
-        if(password.length<8){
-            res.status(400).json({
+        if(typeof password !== 'string' || password.length<8){
+            return res.status(400).json({
                 success:false,
                 message:'Password should be at least 8 characters'
             })
         }
-        let user_data=await user.findOne({email:email});
+        let user_data=await findByEmail(email);
         if(user_data){
            return res.status(400).json({
                 success:false,
@@ -36,8 +53,8 @@ exports.signup=async(req,res)=>{
             email:email,
             password:hashpassword
         });
-        await user_data.save();
         const token=createToken(user_data._id);
+        await user_data.save();
         return res.status(200).json({
             success:true,
             token:token,
@@ -45,24 +62,22 @@ exports.signup=async(req,res)=>{
         });
     }
     catch(err){
-        return res.status(400).json({
-            success:false,
-            message:"Problem in signing up and this is in user_auth.js controller line no 34",
-        });
+        return authError(res, err);
     }
 }
 
 exports.login=async(req,res)=>{
     try{
-        let {email,password}=req.body;
-        if(!email || !password){
+        const {password}=req.body;
+        const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+        if(!email || typeof password !== 'string' || !password){
             return res.status(400).json({
                 success:false,
                 message:'Please provide email and password'
             });
         }
 
-        let user_data=await user.findOne({email:email});
+        const user_data=await findByEmail(email);
         if(!user_data){
             return res.status(400).json({
                 success:false,
@@ -87,10 +102,6 @@ exports.login=async(req,res)=>{
         
     }
     catch(err){
-        console.log("Error in login")
-        return res.status(400).json({
-            success:false,
-            message:"Problem in login and this is in user_auth.js controller line no 68",
-        });
+        return authError(res, err);
     }
 }

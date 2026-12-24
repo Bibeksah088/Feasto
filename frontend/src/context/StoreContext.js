@@ -9,7 +9,7 @@ const StoreContextProvider=(props)=>{
 
     const [cartItems,setCartItems]=useState({});
     const [login,setlogin]=useState(false);
-    const url = process.env.REACT_APP_API_URL;
+    const url = (process.env.REACT_APP_API_URL?.trim() || "https://feasto-vzg9.onrender.com").replace(/\/+$/, "");
     const [token,setToken]=useState("");
     const [food_list,setFoodList]=useState([]);
 

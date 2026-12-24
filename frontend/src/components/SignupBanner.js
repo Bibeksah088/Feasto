@@ -19,7 +19,7 @@ const SignupBanner = () => {
         </p>
       </div>
       <button
-        onClick={() => setlogin(true)}
+        onClick={() => setlogin("Signup")}
         className="bg-white text-[#f7983f] font-bold px-8 py-3 rounded-xl hover:bg-gray-100 active:scale-95 transition-all duration-200 text-base whitespace-nowrap shadow-lg"
       >
         Sign Up Free →

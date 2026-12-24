@@ -5,8 +5,8 @@ import axios from "axios";
 import { toast } from "react-toastify";
 
 const Login = () => {
-  const [currState, setCurrState] = useState("Login");
-  const { setlogin, url, setToken } = useContext(StoreContext);
+  const { login, setlogin, url, setToken } = useContext(StoreContext);
+  const currState = login;
   const [loading, setLoading] = useState(false);
   const [data, setdata] = useState({
     name: "",
@@ -46,26 +46,26 @@ const Login = () => {
     try {
       const response = await axios.post(newurl, data);
 
-      if (response.data.success) {
+      if (response.data.success && response.data.token) {
         setToken(response.data.token);
         localStorage.setItem("token", response.data.token);
         toast.success(currState === "Login" ? "Welcome back!" : "Account created successfully!");
         setlogin(false);
       } else {
-        toast.error(response.data.message);
+        toast.error(response.data.message || "The account service is unavailable. Please try again.");
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || "Something went wrong. Please try again.");
+      toast.error(err.response?.data?.message || "Could not reach the account service. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 bg-black/70 z-50 flex justify-center items-center backdrop-blur-sm">
+    <div className="fixed inset-0 bg-black/70 z-[60] flex justify-center items-start overflow-y-auto py-4 backdrop-blur-sm">
       <form
         onSubmit={onSubmit}
-        className="w-[90%] max-w-[420px] rounded-2xl bg-white p-8 flex flex-col gap-5 shadow-2xl animate-fadein"
+        className="my-auto w-[90%] max-w-[420px] rounded-2xl bg-white p-8 flex flex-col gap-5 shadow-2xl animate-fadein"
       >
         {/* Header */}
         <div className="flex justify-between items-center">
@@ -136,6 +136,15 @@ const Login = () => {
           />
         )}
 
+        {currState === "Signup" && (
+          <label className="flex items-start gap-2 cursor-pointer">
+            <input type="checkbox" className="w-4 h-4 mt-0.5 accent-[#f7983f]" required />
+            <span className="text-xs text-gray-500">
+              By continuing, I agree to the Terms of Service and Privacy Policy
+            </span>
+          </label>
+        )}
+
         {/* Submit Button */}
         <button
           type="submit"
@@ -149,14 +158,6 @@ const Login = () => {
           {loading ? "Please wait..." : currState === "Login" ? "Sign In" : "Create Account"}
         </button>
 
-        {/* Terms */}
-        <div className="flex items-start gap-2">
-          <input type="checkbox" className="w-4 h-4 mt-0.5 accent-[#f7983f]" required />
-          <p className="text-xs text-gray-500">
-            By continuing, I agree to the Terms of Service and Privacy Policy
-          </p>
-        </div>
-
         {/* Toggle Login/Signup */}
         <p className="text-sm text-center text-gray-600">
           {currState === "Login" ? (
@@ -165,7 +166,7 @@ const Login = () => {
               <span
                 className="text-[#f7983f] cursor-pointer font-semibold hover:underline"
                 onClick={() => {
-                  setCurrState("Signup");
+                  setlogin("Signup");
                   setConfirmPassword("");
                 }}
               >
@@ -177,7 +178,7 @@ const Login = () => {
               Already have an account?{" "}
               <span
                 className="text-[#f7983f] cursor-pointer font-semibold hover:underline"
-                onClick={() => setCurrState("Login")}
+                onClick={() => setlogin("Login")}
               >
                 Login
               </span>

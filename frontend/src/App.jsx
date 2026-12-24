@@ -10,12 +10,15 @@ import { StoreContext } from "./context/StoreContext";
 import Verify from "./pages/Verify";
 import { useContext } from "react";
 import MyOrders from "./pages/MyOrders";
+import { ToastContainer } from "react-toastify";
+import "react-toastify/dist/ReactToastify.css";
 
 function App() {
   const { login } = useContext(StoreContext);
   return (
     <>
-    {login ? (<Login/>) : (<></>)}
+      <ToastContainer />
+      {login && <Login />}
       <div className="min-h-screen">
         <Navbar/>
         <Routes>

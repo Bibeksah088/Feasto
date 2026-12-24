@@ -5,7 +5,7 @@ import { StoreContext } from "../context/StoreContext";
 
 const Navbar = () => {
   const [downbar, setdownbar] = useState("Home");
-  const { login, setlogin, token, setToken } = useContext(StoreContext);
+  const { setlogin, token, setToken } = useContext(StoreContext);
   const navigate = useNavigate();
   const [isMenuVisible, setIsMenuVisible] = useState(false);
 
@@ -78,7 +78,7 @@ const Navbar = () => {
                 navigate("/cart");
               } else {
                 alert("Please sign in to access the cart.");
-                setlogin(true);
+                setlogin("Login");
               }
             }}
             src={assets.basket_icon}
@@ -91,7 +91,7 @@ const Navbar = () => {
         </div>
         {!token ? (
           <button
-            onClick={() => setlogin(!login)}
+            onClick={() => setlogin("Login")}
             className="bg-orange-500 text-white px-4 py-2 rounded-lg hover:bg-orange-600 transition"
           >
             Sign in
