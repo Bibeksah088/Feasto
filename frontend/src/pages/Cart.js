@@ -91,7 +91,7 @@ const Cart = () => {
             <div className="flex flex-col mt-[1rem]">
               <div className="flex justify-between">
                 <p>Delivery Fee</p>
-                <p>₹{totalCartAmount() > 0 ? 2 : 0}</p>
+                <p>₹{totalCartAmount() > 0 ? 10 : 0}</p>
               </div>
 
               <div className="h-[2px] w-full bg-gray-600 mx-auto"></div>
@@ -101,7 +101,7 @@ const Cart = () => {
               <div className="flex justify-between">
                 <p className="font-semibold">Total</p>
                 <p>
-                  ₹{totalCartAmount() > 0 ? totalCartAmount() + 2 : 0}
+                  ₹{totalCartAmount() > 0 ? totalCartAmount() + 10 : 0}
                 </p>
               </div>
             </div>

@@ -14,6 +14,7 @@ const PlaceOrder = () => {
     food_list,
   } = useContext(StoreContext);
   const [data, setData] = useState({
+    street: "",
     firstName: "",
     lastName: "",
     email: "",
@@ -31,48 +32,43 @@ const PlaceOrder = () => {
     setData((prev) => ({ ...prev, [name]: value }));
   };
 
-  const placeOrderHandler = async (event) => {
+  const navigate = useNavigate();
+  const [method,setMethod] = useState("upi");
+  const [cards,setCards] = useState(false);
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState("");
+  useEffect(() => {
+    if (!token) navigate("/cart");
+    axios.get(url+"/api/v1/order/methods").then(r=>setCards(r.data.card === true)).catch(()=>setCards(false));
+  }, [token,navigate,url]);
+
+  const placeOrderHandler = async event => {
     event.preventDefault();
-    let orderItems = [];
-    food_list.map((item) => {
-      if (cartItems[item._id] > 0) {
-        let itemInfo = item;
-        itemInfo["quantity"] = cartItems[item._id];
-        orderItems.push(itemInfo);
-      }
-    });
-    let orderData = {
-      address: data,
-      items: orderItems,
-      amount: totalCartAmount() + 2,
-    };
-    let response = await axios.post(url + "/api/v1/order/place", orderData, {
-      headers: { token },
-    });
-    if (response.data.success) {
-      const { session_url } = response.data;
-      window.location.replace(session_url);
-    } else {
-      console.log("Session problem in PlaceOrder page line 56")
-      alert("Error");
-    }
+    if (busy || !totalCartAmount()) return;
+    const items = food_list.filter(i=>cartItems[i._id]>0).map(i=>({_id:i._id,quantity:cartItems[i._id]}));
+    setBusy(true);
+    setError("");
+    try {
+      const response = await axios.post(url+"/api/v1/order/place",{
+        items, method, amount:Math.round((totalCartAmount()+10)*100)/100, address:data
+      },{headers:{token}});
+      if (method === "upi" && response.data.orderId) {
+        navigate("/myorders?order="+response.data.orderId);
+        window.scrollTo(0,0);
+      } else if (method === "card" && response.data.session_url) {
+        window.location.assign(response.data.session_url);
+      } else setError("Checkout unavailable. Check My Orders before retrying.");
+    } catch (err) {
+      setError(err.response?.data?.message || "Check My Orders before retrying checkout.");
+    } finally { setBusy(false); }
   };
 
-  const navigate = useNavigate();
-  useEffect(() => {
-    if (!token) {
-      navigate("/cart");
-    } else if (totalCartAmount === 0) {
-      navigate("/cart");
-    }
-  }, [token]);
-
   return (
-    <div className="my-[3rem] max-w-[1200px] mx-auto flex justify-between">
+    <div className="my-[3rem] max-w-xl px-4 mx-auto">
       <div className="flex flex-col gap-5">
         <h2 className="text-3xl font-semibold">Delivery Information</h2>
         <form onSubmit={placeOrderHandler} className="flex flex-col gap-4">
-          <div className="flex gap-3">
+          <div className="grid grid-cols-2 gap-3">
             <input
               required
               type="text"
@@ -80,7 +76,7 @@ const PlaceOrder = () => {
               onChange={onChangeHandler}
               value={data.firstName}
               placeholder="First Name"
-              className="flex-1 h-[20px] border border-black rounded-lg p-[1rem]"
+              className="min-w-0 h-[20px] border border-black rounded-lg p-[1rem]"
             />
             <input
               required
@@ -89,7 +85,7 @@ const PlaceOrder = () => {
               onChange={onChangeHandler}
               value={data.lastName}
               placeholder="Last Name"
-              className="flex-1 h-[20px] border border-black rounded-lg p-[1rem]"
+              className="min-w-0 h-[20px] border border-black rounded-lg p-[1rem]"
             />
           </div>
           <input
@@ -101,7 +97,8 @@ const PlaceOrder = () => {
             placeholder="Email Address"
             className="w-full h-[20px] border border-black rounded-lg p-[1rem]"
           />
-          <div className="flex gap-3">
+          <input required name="street" placeholder="House number, street and locality" className="border border-black p-3 rounded-lg" value={data.street} onChange={onChangeHandler}/>
+          <div className="grid grid-cols-2 gap-3">
             <input
               required
               type="text"
@@ -109,7 +106,7 @@ const PlaceOrder = () => {
               onChange={onChangeHandler}
               value={data.city}
               placeholder="City"
-              className="flex-1 h-[20px] border border-black rounded-lg p-[1rem]"
+              className="min-w-0 h-[20px] border border-black rounded-lg p-[1rem]"
             />
             <input
               required
@@ -118,10 +115,10 @@ const PlaceOrder = () => {
               onChange={onChangeHandler}
               value={data.state}
               placeholder="State"
-              className="flex-1 h-[20px] border border-black rounded-lg p-[1rem]"
+              className="min-w-0 h-[20px] border border-black rounded-lg p-[1rem]"
             />
           </div>
-          <div className="flex gap-3">
+          <div className="grid grid-cols-2 gap-3">
             <input
               required
               type="number"
@@ -129,7 +126,7 @@ const PlaceOrder = () => {
               onChange={onChangeHandler}
               value={data.pinCode}
               placeholder="Pin Code"
-              className="flex-1 h-[20px] border border-black rounded-lg p-[1rem]"
+              className="min-w-0 h-[20px] border border-black rounded-lg p-[1rem]"
             />
             <input
               required
@@ -138,7 +135,7 @@ const PlaceOrder = () => {
               onChange={onChangeHandler}
               value={data.country}
               placeholder="Country"
-              className="flex-1 h-[20px] border border-black rounded-lg p-[1rem]"
+              className="min-w-0 h-[20px] border border-black rounded-lg p-[1rem]"
             />
           </div>
           <input
@@ -151,7 +148,7 @@ const PlaceOrder = () => {
             className="w-full h-[20px] border border-black rounded-lg p-[1rem]"
           />
 
-          <div className="flex flex-col gap-[0.5rem] w-[500px] mt-[2rem]">
+          <div className="flex flex-col gap-[0.5rem] w-full mt-[2rem]">
             <p className="text-3xl font-semibold">Cart Totals</p>
             <div className="flex flex-col">
               <div className="flex justify-between">
@@ -177,11 +174,19 @@ const PlaceOrder = () => {
             </div>
           </div>
 
-          <button
-            type="submit"
-            className="bg-yellow-600 text-white text-lg font-semibold w-[350px] h-[50px] text-center rounded-lg"
-          >
-            Proceed to Payment
+          <fieldset className="space-y-2">
+            <legend className="text-xl font-semibold">Payment method</legend>
+            <label className="block rounded-xl border p-4">
+              <input type="radio" name="method" checked={method==="upi"} onChange={()=>setMethod("upi")}/> UPI · QR code or app
+              <span className="block text-sm text-gray-600">Submit the transfer reference for merchant verification.</span>
+            </label>
+            <label className="block rounded-xl border p-4">
+              <input type="radio" name="method" disabled={!cards} checked={method==="card"} onChange={()=>setMethod("card")}/> Card via Stripe {cards ? "" : "· Currently unavailable"}
+            </label>
+          </fieldset>
+          {error && <p role="alert" className="text-red-700">{error}</p>}
+          <button disabled={busy || !totalCartAmount()} className="rounded-xl bg-orange-700 text-white p-4 font-semibold disabled:opacity-50">
+            {busy ? "Starting checkout…" : method==="upi" ? "Generate UPI QR" : "Continue to Stripe"}
           </button>
         </form>
       </div>

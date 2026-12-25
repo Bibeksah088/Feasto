@@ -24,8 +24,13 @@ const orderSchema=new mongoose.Schema({
     },
     date:{
         type:Date,
-        default:Date.now()
+        default:Date.now
     },
+    method: String,
+    stripeSession: { type:String, select:false },
+    upiAddress: String,
+    upiReference: { type:String, select:false },
+    confirmedReference: { type:String, unique:true, sparse:true, select:false },
     payment:{
         type:Boolean,
         default:false

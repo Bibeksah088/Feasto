@@ -10,6 +10,7 @@ require('dotenv').config();
 
 
 
+app.post('/api/v1/order/webhook', express.raw({type:'application/json'}), require('./controllers/ordre_controller').webhook);
 app.use(express.json());
 app.use(cors());
 

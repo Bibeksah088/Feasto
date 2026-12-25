@@ -19,7 +19,7 @@ function App() {
         <Routes>
           <Route path="/additems" element={<AddItems url={URL}/>}/>
           <Route path="/listitems" element={<ListItems url={URL}/>}/>
-          <Route path="/orders" element={<Orders url={URL} />}/>
+          <Route path="/orders" element={<Orders url={process.env.REACT_APP_API_URL || "https://feasto-vzg9.onrender.com"} />}/>
         </Routes>
       </div>
     </div>

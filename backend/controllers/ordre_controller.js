@@ -1,145 +1,166 @@
-const orderModel = require("../models/order_model");
-const userModel = require("../models/user_schema");
+const Order = require("../models/order_model");
+const User = require("../models/user_schema");
+const Food = require("../models/food_schema");
+const fallback = require("../config/menu.json");
 const Stripe = require("stripe");
-const stripe = Stripe(process.env.STRIPE_SECRET_KEY);
+const stripe = /^sk_live_/.test(process.env.STRIPE_SECRET_KEY || "")
+    ? Stripe(process.env.STRIPE_SECRET_KEY) : null;
+const frontend = process.env.FRONTEND_URL || "https://feasto-two.vercel.app";
+const delivery = 1000; // paise
+const fail = (res, message, code = 400) => res.status(code).json({success:false, message});
+const validId = id => typeof id === "string" && /^[\da-f]{24}$/i.test(id);
 
-exports.placeOrder = async (req, res) => {
-    const frontend_url = "https://feasto-frontend.onrender.com";
+exports.methods = (req,res) => res.json({card: Boolean(stripe)});
 
+exports.quote = function quote(requested, menu) {
+    if (!Array.isArray(requested) || !requested.length || requested.length > 100) return null;
+    const catalog = new Map(menu.map(d => [String(d._id), d]));
+    let total = delivery;
+    const items = [];
+    for (const line of requested) {
+        const dish = catalog.get(line?._id);
+        if (!dish || !Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > 99) return null;
+        catalog.delete(line._id);
+        const price = Math.round(dish.price * 100);
+        if (!Number.isSafeInteger(price) || price <= 0) return null;
+        total += price * line.quantity;
+        items.push({_id:line._id, name:dish.name, price:price/100, quantity:line.quantity});
+    }
+    return Number.isSafeInteger(total) ? {items,amount:total/100} : null;
+};
+
+exports.placeOrder = async (req,res) => {
+    const {userId,items,address,method,amount} = req.body;
+    if (!["upi","card"].includes(method) || !address?.phoneNumber || !address.street)
+        return fail(res,"Choose a payment method and complete the delivery address.");
+    if (method === "card" && !stripe) return fail(res,"Live card payments are unavailable. Choose UPI.");
     try {
-        // Validate input data
-        const { userId, items, amount, address } = req.body;
-        if (!userId || !items || !amount || !address) {
-            return res.status(400).json({ success: false, message: "Missing required fields" });
+        const menu = await Food.find({}, "name price").lean();
+        const quote = exports.quote(items, menu.length ? menu : fallback);
+        if (!quote || quote.amount !== amount) return fail(res,"Cart or prices changed. Refresh and review your cart.");
+        const order = new Order({...quote,userId,address,method});
+        if (method === "upi") {
+            order.upiAddress = process.env.UPI_ID || "bibeksah076@oksbi";
+            await order.save();
+            return res.json({success:true, orderId:order.id, amount:order.amount, upiAddress:order.upiAddress});
         }
-
-        // Create a new order
-        const newOrder = new orderModel({ userId, items, amount, address });
-        await newOrder.save();
-
-        // Clear user's cart
-        await userModel.findByIdAndUpdate(userId, { cartData: {} });
-
-        // Prepare line items for Stripe checkout
-        const line_items = items.map(item => ({
-            price_data: {
-                currency: "inr",
-                product_data: {
-                    name: item.name
-                },
-                unit_amount: item.price * 100 * 80, // Ensure this calculation matches the price format Stripe expects
-            },
-            quantity: item.quantity
-        }));
-
-        // Add delivery charges
-        line_items.push({
-            price_data: {
-                currency: "inr",
-                product_data: {
-                    name: "Delivery Charges"
-                },
-                unit_amount: 2 * 100 * 80,
-            },
-            quantity: 1
-        });
-
-        // Stripe session
+        const lines = [...quote.items, {name:"Delivery",price:delivery/100,quantity:1}];
         const session = await stripe.checkout.sessions.create({
-            payment_method_types: ["card"],
-            line_items,
-            mode: "payment",
-            success_url: `${frontend_url}/verify?success=true&orderId=${newOrder._id}`,
-            cancel_url: `${frontend_url}/verify?success=false&orderId=${newOrder._id}`
+            mode:"payment", payment_method_types:["card"],
+            metadata:{orderId:order.id},
+            line_items:lines.map(item => ({
+                quantity:item.quantity,
+                price_data:{currency:"inr",unit_amount:Math.round(item.price*100),product_data:{name:item.name}}
+            })),
+            success_url:frontend+"/verify?orderId="+order.id,
+            cancel_url:frontend+"/cart"
         });
-
-        return res.json({
-            success: true,
-            message: "Payment session created successfully",
-            session_url: session.url
-        });
-
-    } catch (err) {
-        console.log("error in payment", err);
-        return res.status(500).json({
-            success: false,
-            message: `Error creating payment session: ${err.message}`
-        });
+        order.stripeSession = session.id;
+        await order.save();
+        return res.json({success:true,session_url:session.url});
+    } catch {
+        return fail(res,"Could not start checkout. Please try again.",503);
     }
 };
 
-exports.verifyOrder = async (req, res) => {
-    const {  success,orderId } = req.body;
-    try {
-        if (success === "true" || success === true) {
-            const updateResult = await orderModel.findByIdAndUpdate(orderId, { payment: true });
-            console.log("Update result:", updateResult);
-            if (!updateResult) {
-                throw new Error("Order not found or update failed");
-            }
-            return res.json({
-                success: true,
-                message: "Payment successful"
-            });
-        } else {
-            const deleteResult = await orderModel.findByIdAndDelete(orderId);
-            console.log("Delete result:", deleteResult);
-            if (!deleteResult) {
-                throw new Error("Order not found or delete failed");
-            }
-            return res.json({ success: false, message: "Payment failed" });
+async function markPaid(order, reference) {
+    const updated = await Order.findOneAndUpdate({_id:order._id,payment:false},
+        {$set:{payment:true,confirmedReference:reference}});
+    if (!updated) return false;
+    if (updated) {
+        // Preserve items added or changed after checkout started.
+        for (const item of order.items) {
+            const field = "cartData." + item._id;
+            await User.updateOne({_id:order.userId,[field]:item.quantity},{$unset:{[field]:1}});
         }
-    } catch (err) {
-        return res.status(400).json({
-            success: false,
-            message: `Error verifying payment in orderController page: ${err.message}`
-        });
     }
+    return true;
+}
+
+exports.confirmUPI = async (id, reference, amount) => {
+    if (!validId(id) || !/^\d{12}$/.test(reference)) throw Error("Invalid order or reference");
+    const order = await Order.findOne({_id:id,method:"upi",payment:false,upiReference:reference,amount});
+    if (!order) throw Error("No matching unpaid UPI order");
+    if (!await markPaid(order, reference)) throw Error("Already processed");
 };
 
-
-
-exports.userOrders = async (req, res) => {
+exports.review = async (req,res) => {
+    const {orderId,reference,amount} = req.body;
+    if (typeof reference !== "string" || !Number.isFinite(amount)) return fail(res,"Invalid payment details.");
     try {
-        const orders = await orderModel.find({ userId: req.body.userId });
-        return res.json({ success: true, data: orders });
-    } catch (err) {
-        return res.status(400).json({
-            success: false,
-            message: `Error fetching user orders: ${err.message}`
-        });
-    }
+        await exports.confirmUPI(orderId,reference,amount);
+        return res.json({success:true});
+    } catch { return fail(res,"Reference or amount mismatch, or already confirmed.",409); }
 };
 
-
-exports.getOrdersAdmin=async(req,res)=>{
+exports.reference = async (req,res) => {
+    const {orderId,userId,reference} = req.body;
+    if (!validId(orderId) || typeof reference !== "string" || !/^\d{12}$/.test(reference))
+        return fail(res,"Enter the 12-digit UPI reference number.");
     try {
-        const orders=await orderModel.find({});
+        const order = await Order.findOneAndUpdate({_id:orderId,userId,method:"upi",payment:false},
+            {$set:{upiReference:reference}});
+        if (!order) return fail(res,"Order unavailable. Check My Orders.");
+        return res.json({success:true});
+    } catch { return fail(res,"Unable to save reference.",503); }
+};
+
+exports.checkSession = async (order, session) => {
+    if (!session.livemode || session.payment_status !== "paid" || session.currency !== "inr" ||
+        session.amount_total !== Math.round(order.amount*100) || session.id !== order.stripeSession ||
+        session.metadata?.orderId !== order.id) return false;
+    await markPaid(order, session.id);
+    return true;
+};
+
+exports.verifyOrder = async (req,res) => {
+    const {userId,orderId} = req.body;
+    if (!validId(orderId)) return fail(res,"Invalid order.");
+    try {
+        const order = await Order.findOne({_id:orderId,userId}).select("+stripeSession");
+        if (!order) return fail(res,"Order unavailable.",404);
+        if (order.payment) return res.json({success:true});
+        if (order.method !== "card" || !stripe) return res.json({success:false});
+        const session = await stripe.checkout.sessions.retrieve(order.stripeSession);
+        return res.json({success:await exports.checkSession(order,session)});
+    } catch { return fail(res,"Payment verification unavailable.",503); }
+};
+
+exports.webhook = async (req,res) => {
+    if (!stripe || !process.env.STRIPE_WEBHOOK_SECRET) return res.sendStatus(503);
+    let event;
+    try {
+        event = stripe.webhooks.constructEvent(req.body,req.headers["stripe-signature"],process.env.STRIPE_WEBHOOK_SECRET);
+    } catch { return res.sendStatus(400); }
+    if (event.type !== "checkout.session.completed") return res.sendStatus(200);
+    try {
+        const session = event.data.object;
+        const order = await Order.findOne({method:"card",stripeSession:session.id}).select("+stripeSession");
+        if (order && !order.payment) await exports.checkSession(order,session);
+        return res.sendStatus(200);
+    } catch { return res.sendStatus(500); }
+};
+
+exports.userOrders = async (req,res) => {
+    try {
+        const orders = await Order.find({userId:req.body.userId}).sort({date:-1}).select("+upiReference").lean();
         return res.json({success:true,data:orders});
-    }
-    catch(err){
-        return res.status(400).json({
-            success:false,
-            message: `Error fetching orders: ${err.message}`
-        })
-    }
+    } catch { return fail(res,"Could not load orders.",503); }
+};
 
-}
+exports.getOrdersAdmin = async (req,res) => {
+    try {
+        const orders = await Order.find({$or:[{payment:true},{method:"upi",upiReference:{$exists:true}}]})
+            .select("+upiReference").sort({date:-1});
+        return res.json({success:true,data:orders});
+    } catch { return fail(res,"Could not load orders.",503); }
+};
 
-
-exports.updateStatus=async(req,res)=>{
-    try{
-        const order=await orderModel.findByIdAndUpdate(req.body.orderId,{status:req.body.status});
-        return res.json({success:true,data:order});
-    }
-    catch(err){
-        return res.status(400).json({
-            success:false,
-            message: `Error fetching orders: ${err.message}`
-        })
-    }
-}
-
-
-
-
+exports.updateStatus = async (req,res) => {
+    const {orderId,status} = req.body;
+    if (!validId(orderId) || typeof status !== "string") return fail(res,"Invalid status.");
+    try {
+        const order = await Order.findOneAndUpdate({_id:orderId,payment:true},{$set:{status}});
+        return res.json({success:Boolean(order)});
+    } catch { return fail(res,"Could not update status.",503); }
+};

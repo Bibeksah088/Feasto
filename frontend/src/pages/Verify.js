@@ -1,44 +1,27 @@
-import React, { useContext, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { StoreContext } from '../context/StoreContext';
-import axios from 'axios';
-import { useNavigate } from 'react-router-dom';
+import React, { useContext, useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import axios from "axios";
+import { StoreContext } from "../context/StoreContext";
 
-const Verify = () => {
-    const [searchParams,setSearchParams] = useSearchParams();
-    const success = searchParams.get("success");
-    const orderId = searchParams.get("orderId");
-    const navigate = useNavigate();
-    const { url} = useContext(StoreContext);
-
-    const verifyPayment = async () => {
-        try {
-            console.log("verifyPayment in Verify page",success, orderId);
-            const token = localStorage.getItem("token");
-            const response = await axios.post(`${url}/api/v1/order/verify`, { success, orderId },{headers: {token:token,}});
-            console.log("verifyPaymenByBackend in Verify page",response.data);
-            if (response.data.success) {
-                navigate("/myorders");
-            } else {
-                navigate("/");
-            }
-        } catch (error) {
-            console.error("Error verifying payment in pages:", error);
-            navigate("/");
+export default function Verify() {
+  const [params] = useSearchParams();
+  const {url,token,setCartItems} = useContext(StoreContext);
+  const [message,setMessage] = useState("Checking payment…");
+  const orderId = params.get("orderId");
+  useEffect(() => {
+    async function check() {
+      try {
+        const {data} = await axios.post(url+"/api/v1/order/verify",{orderId},{headers:{token}});
+        if (data.success) {
+          setMessage("Payment confirmed. Thank you!");
+          const cart = await axios.post(url+"/api/v1/cart/getcartitems",{},{headers:{token}});
+          setCartItems(cart.data.data || {});
+          return;
         }
+      } catch { /* Keep the order available for a later status check. */ }
+      setMessage("Payment not confirmed yet. Check My Orders before paying again.");
     }
-
-    useEffect(() => {
-        verifyPayment();
-    }, []);
-    
-    return (
-        <div className='w-full h-screen flex justify-center items-center'>
-            <div className='spinner'>
-                {/* You can add a loading spinner here */}
-            </div>
-        </div>
-    );
+    check();
+  },[orderId,url,token,setCartItems]);
+  return <main className="text-center my-20"><h1 className="text-xl mb-5">{message}</h1><Link className="underline" to="/myorders">My Orders</Link></main>;
 }
-
-export default Verify;

@@ -4,7 +4,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "test": "node --test test/auth.test.js"
+    "test": "node --test test/auth.test.js test/payment.test.js"
   },
   "keywords": [],
   "author": "Bibeksah088",
