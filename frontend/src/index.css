@@ -82,31 +82,7 @@ input[type="number"] {
 
 
 
-/* Hide menu items on screens smaller than 768px */
-@media (max-width: 768px) {
-    .nav-links {
-      display: none; /* Hides the menu items */
-    }
-    .navbar-container {
-      display: flex; /* Adjusts the layout for small screens */
-      align-items: center;
-    }
-  }
 
-  @media(max-width:1400px){
-    .RightContent {
-        padding-right: 40px;
-    }
-    .DropDownContainer {
-        width: 100px;
-    }
-  }
-
-
-  body.overflow-hidden {
-    overflow-y: hidden;
-}
-  
-
-
-
+body { color: #24231f; }
+:focus-visible { outline: 3px solid #c2410c; outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }

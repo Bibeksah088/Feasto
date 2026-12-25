@@ -1,140 +1,42 @@
-import React, { useState, useContext } from "react";
-import { assets } from "../assets/frontend_assets/assets";
-import { NavLink, useNavigate } from "react-router-dom";
+import React, { useContext, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { FiShoppingBag, FiUser, FiChevronDown } from "react-icons/fi";
 import { StoreContext } from "../context/StoreContext";
+import { assets } from "../assets/frontend_assets/assets";
 
-const Navbar = () => {
-  const [downbar, setdownbar] = useState("Home");
-  const { setlogin, token, setToken } = useContext(StoreContext);
+const links = [["Home","/"],["Menu","/#ExploreMenu"],["About Us","/about"],["Mobile App","/#MobileApp"],["Contact","/#Contact"]];
+
+export default function Navbar() {
+  const { setlogin, token, setToken, cartItems, setCartItems } = useContext(StoreContext);
+  const [open,setOpen] = useState(false);
   const navigate = useNavigate();
-  const [isMenuVisible, setIsMenuVisible] = useState(false);
-
-  const toggleMenuVisibility = () => {
-    setIsMenuVisible(!isMenuVisible);
-  };
-
-  const logout = () => {
+  const { pathname, hash } = useLocation();
+  const count = Object.values(cartItems).reduce((n,q)=>n+q,0);
+  function logout() {
     localStorage.removeItem("token");
     setToken("");
+    setCartItems({});
+    setOpen(false);
     navigate("/");
-  };
-
-  return (
-    <div className="navbar-container max-w-[1280px] mx-auto flex justify-between items-center p-4 relative">
-      <img
-        onClick={() => navigate("/")}
-        src={assets.logo}
-        alt="logo"
-        className="w-[150px] h-[50px] cursor-pointer"
-      />
-      <ul className="nav-links flex items-center gap-6">
-        <NavLink to={"/"}>
-          <li
-            onClick={() => setdownbar("Home")}
-            className={
-              downbar === "Home" ? "pb-0.5 border-b-2 border-[#262c41]" : ""
-            }
-          >
-            Home
-          </li>
-        </NavLink>
-
-        <a
-          href="#ExploreMenu"
-          onClick={() => setdownbar("Menu")}
-          className={`${
-            downbar === "Menu" ? "pb-0.5 border-b-2 border-[#262c41]" : ""
-          } cursor-pointer`}
-        >
-          Menu
-        </a>
-
-        <a
-          href="#MobileApp"
-          onClick={() => setdownbar("Mobile App")}
-          className={`${
-            downbar === "Mobile App" ? "pb-0.5 border-b-2 border-[#262c41]" : ""
-          } cursor-pointer`}
-        >
-          Mobile App
-        </a>
-
-        <a
-          href="#Contact"
-          onClick={() => setdownbar("Contact")}
-          className={`${
-            downbar === "Contact" ? "pb-0.5 border-b-2 border-[#262c41]" : ""
-          } cursor-pointer`}
-        >
-          Contact
-        </a>
-      </ul>
-
-      <div className="flex items-center gap-6 relative RightContent">
-        <div className="relative">
-          <img
-            onClick={() => {
-              if (token) {
-                navigate("/cart");
-              } else {
-                alert("Please sign in to access the cart.");
-                setlogin("Login");
-              }
-            }}
-            src={assets.basket_icon}
-            alt="basket_icon"
-            className="w-[20px] h-[20px] cursor-pointer"
-          />
-          {token && (
-            <div className="w-[10px] h-[10px] bg-yellow-500 absolute rounded-full top-[-8px] right-[-6px]"></div>
-          )}
-        </div>
-        {!token ? (
-          <button
-            onClick={() => setlogin("Login")}
-            className="bg-orange-500 text-white px-4 py-2 rounded-lg hover:bg-orange-600 transition"
-          >
-            Sign in
-          </button>
-        ) : (
-          <div className="relative flex flex-col">
-            <img
-              src={assets.profile_icon}
-              alt="user_icon"
-              className="w-[25px] h-[25px] cursor-pointer"
-              onClick={toggleMenuVisibility}
-            />
-            {isMenuVisible && (
-              <ul className="DropDownContainer absolute top-[35px] left-[-35px] bg-white border w-[120px] border-gray-300 rounded-lg shadow-lg">
-                <li
-                  onClick={logout}
-                  className="flex items-center gap-2 p-2 hover:bg-gray-100 cursor-pointer"
-                >
-                  <img
-                    src={assets.logout_icon}
-                    alt="logout_icon"
-                    className="w-[20px] h-[20px]"
-                  />
-                  <p>Logout</p>
-                </li>
-                <li
-                  onClick={() => navigate("/myorders")}
-                  className="flex items-center gap-2 p-2 hover:bg-gray-100 cursor-pointer"
-                >
-                  <img
-                    src={assets.bag_icon}
-                    alt="bag_icon"
-                    className="w-[20px] h-[20px]"
-                  />
-                  <p>Orders</p>
-                </li>
-              </ul>
-            )}
-          </div>
-        )}
-      </div>
+  }
+  return <header className="max-w-[1280px] mx-auto px-4 md:px-[30px] flex items-center flex-wrap justify-between gap-3 py-4">
+    <Link to="/" aria-label="Feasto home"><img src={assets.logo} alt="Feasto" className="w-32 md:w-36 h-11 object-contain"/></Link>
+    <nav aria-label="Main" className="order-last lg:order-none w-full lg:w-auto flex items-center justify-between lg:gap-7 text-xs sm:text-sm font-medium">
+      {links.map(([name,to]) => <Link key={to} to={to}
+        aria-current={pathname+hash===to ? "location" : undefined}
+        className="py-2 hover:text-orange-700 aria-[current=location]:text-orange-700">{name}</Link>)}
+    </nav>
+    <div className="relative flex gap-3 items-center">
+      <button aria-label={"Cart, "+count+" items"} onClick={()=>token ? navigate("/cart") : setlogin("Login")} className="relative rounded-full bg-stone-100 p-3 hover:bg-orange-100">
+        <FiShoppingBag size={18}/>{count>0 && <span className="absolute -right-1 -top-1 text-xs bg-orange-700 text-white rounded-full px-1.5">{count}</span>}
+      </button>
+      {token ? <>
+        <button aria-expanded={open} aria-label="Account" onClick={()=>setOpen(!open)} className="flex items-center rounded-full border px-4 py-3 gap-2"><FiUser/><FiChevronDown/></button>
+        {open && <div className="absolute right-0 top-full z-40 bg-white mt-2 shadow-xl rounded-xl border p-2 w-40 flex flex-col text-sm">
+          <Link className="p-3 hover:bg-orange-50" to="/myorders" onClick={()=>setOpen(false)}>My orders</Link>
+          <button className="text-left p-3 hover:bg-orange-50" onClick={logout}>Sign out</button>
+        </div>}
+      </> : <button onClick={()=>setlogin("Login")} className="rounded-full font-semibold text-sm px-5 py-3 bg-orange-700 hover:bg-orange-800 text-white">Sign in</button>}
     </div>
-  );
-};
-
-export default Navbar;
+  </header>;
+}

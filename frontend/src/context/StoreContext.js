@@ -11,7 +11,7 @@ const StoreContextProvider=(props)=>{
     const [login,setlogin]=useState(false);
     const url = (process.env.REACT_APP_API_URL?.trim() || "https://feasto-vzg9.onrender.com").replace(/\/+$/, "");
     const [token,setToken]=useState(() => localStorage.getItem("token") || "");
-    const [food_list,setFoodList]=useState([]);
+    const [food_list,setFoodList]=useState(staticFoodList);
 
     const addToCart= async (itemId)=>{
         if(!cartItems[itemId]){
@@ -46,40 +46,28 @@ const StoreContextProvider=(props)=>{
     };
     
 
-    const fetchFoodList=async()=>{
-        try {
-            const response=await axios.get(url+"/api/v1/food/get");
-            if (response.data.data && response.data.data.length > 0) {
-                setFoodList(response.data.data);
-            } else {
-                setFoodList(staticFoodList);
-            }
-        } catch (err) {
-            console.log("Backend unavailable, using static food list");
-            setFoodList(staticFoodList);
-        }
-    }
-
-    const loadCartData = async (token) => {
-        try {
-            const response = await axios.post(url + "/api/v1/cart/getcartitems", {}, { headers: { token } });
-            setCartItems(response.data.data || {}); // Ensure cartItems is never undefined
-        } catch (err) {
-            console.log("Unable to load cart data", err);
-        }
-    };
-    
+    // Render the bundled catalog immediately, then revalidate without blocking the cart.
     useEffect(() => {
-        async function loadData() {
-            await fetchFoodList();
-            const storedToken = localStorage.getItem("token");
-            if (storedToken) {
-                setToken(storedToken);
-                await loadCartData(storedToken); 
-            }
-        }
-        loadData();
-    }, []);
+        const controller = new AbortController();
+        axios.get(url + "/api/v1/food/get", {signal:controller.signal})
+            .then(({data}) => {
+                if (Array.isArray(data.data) && data.data.length) setFoodList(data.data);
+            })
+            .catch(() => { /* The bundled catalog is already visible. */ });
+        return () => controller.abort();
+    }, [url]);
+
+    useEffect(() => {
+        if (!token) return;
+        const controller = new AbortController();
+        axios.post(url + "/api/v1/cart/getcartitems", {}, {headers:{token}, signal:controller.signal})
+            .then(({data}) => {
+                // Don't overwrite quantities edited while the server was waking up.
+                setCartItems(current => ({...data.data, ...current}));
+            })
+            .catch(() => { /* Preserve local cart edits if the request fails. */ });
+        return () => controller.abort();
+    }, [url,token]);
 
     const contextvalue={
         food_list,

@@ -25,7 +25,7 @@ const ExploreMenu = ({ category, setCategory }) => {
               requestAnimationFrame(() => document.getElementById("FoodDisplay")?.scrollIntoView({block:"start"}));
             }}
             className={"flex flex-col items-center rounded-2xl py-3 px-1 hover:bg-orange-50 " + (active ? "bg-orange-50 ring-2 ring-orange-500" : "")}>
-            <img src={image} alt="" className="w-16 h-16 md:w-20 md:h-20 rounded-full object-cover"/>
+            <img loading="lazy" decoding="async" src={image} alt="" className="w-16 h-16 md:w-20 md:h-20 rounded-full object-cover"/>
             <span className="text-sm font-semibold mt-2">{name}</span>
             <span className="text-xs text-gray-600">{count} {count === 1 ? "dish" : "dishes"}</span>
           </button>;

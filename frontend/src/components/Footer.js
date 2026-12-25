@@ -1,49 +1,34 @@
-import Policy from "./Policy"
-import React from 'react'
-import { assets } from '../assets/frontend_assets/assets'
+import React from "react";
+import { Link } from "react-router-dom";
+import { FiMail, FiPhone, FiArrowUp } from "react-icons/fi";
+import Policy from "./Policy";
 
-const Footer = () => {
-  return (
-    <div className='bg-[#383736] text-white w-full px-[2%] pt-[2%] flex flex-col gap-6' id='Contact'>
-
-        <div className='flex flex-col items-center justify-center lg:flex-row  gap-[2rem] lg:justify-around'>
-            <div className='flex flex-col gap-4'>
-                <p className='pl-9 text-3xl font-semibold'>Feasto</p>
-                <p className='text-sm'>The best food waiting for you</p>
-                <div className='flex gap-2'>
-                    <img src={assets.facebook_icon} alt='facebook'/>
-                    <img src={assets.twitter_icon} alt='twitter'/>
-                    <img src={assets.linkedin_icon} alt='linkedin'/>
-                </div>
-            </div>
-
-            <div className='flex flex-col gap-3'>
-                <p className='text-3xl font-semibold'>Links</p>
-                <div className='flex flex-col gap-1'>
-                    <p className='text-sm'>Home</p>
-                    <p className='text-sm'>Menu</p>
-                    <p className='text-sm'>About Us</p>
-                    <div className="flex flex-col items-start gap-1 text-sm"><Policy /><Policy privacy /></div>
-                </div>
-            </div>
-
-            <div className='flex flex-col gap-3'>
-                <p className='text-3xl font-semibold'>Contact Us</p>
-                <div className='flex flex-col gap-1'>
-                    <p className='text-sm'>+91 7325842656</p>
-                    <p className='text-sm'>feasto16@gmail.com</p>
-                </div>
-            </div>
-
+export default function Footer() {
+  return <footer id="Contact" className="bg-stone-950 text-stone-300 mt-16">
+    <div className="max-w-[1280px] mx-auto px-6 md:px-[30px] pt-12 pb-24">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-sm">
+        <div className="col-span-2 md:col-span-1">
+          <Link to="/" className="text-3xl font-bold tracking-tight text-white">Feasto<span className="text-orange-400">.</span></Link>
+          <p className="mt-3 text-stone-400">Find a dish. Make it yours.</p>
         </div>
-
-        <div className='h-[1px] w-[80%] bg-white mx-auto'></div>
-
-        <p className='text-center p-4'>
-            Copyright 2024 © Feasto.com. All rights reserved.
-        </p>
+        <nav aria-label="Footer" className="flex flex-col items-start gap-3">
+          <h2 className="font-semibold text-white">Explore</h2>
+          <Link to="/">Home</Link><Link to="/#ExploreMenu">Menu</Link><Link to="/about">About Us</Link>
+        </nav>
+        <div className="flex flex-col items-start gap-3">
+          <h2 className="font-semibold text-white">Policies</h2>
+          <Policy/><Policy privacy/>
+        </div>
+        <div className="col-span-2 md:col-span-1 flex flex-col gap-3">
+          <h2 className="font-semibold text-white">Contact us</h2>
+          <a className="flex items-center gap-2" href="tel:+917325842656"><FiPhone/>+91 73258 42656</a>
+          <a className="flex items-center gap-2" href="mailto:feasto16@gmail.com"><FiMail/>feasto16@gmail.com</a>
+        </div>
+      </div>
+      <div className="border-t border-stone-700 pt-5 mt-10 flex justify-between text-xs text-stone-400">
+        <span>© {new Date().getFullYear()} Feasto</span>
+        <button className="flex gap-2 items-center" onClick={()=>window.scrollTo(0,0)}>Back to top <FiArrowUp/></button>
+      </div>
     </div>
-  )
+  </footer>;
 }
-
-export default Footer
