@@ -35,11 +35,15 @@ const PlaceOrder = () => {
   const navigate = useNavigate();
   const [method,setMethod] = useState("upi");
   const [cards,setCards] = useState(false);
+  const [hostedUPI,setHostedUPI] = useState(false);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
   useEffect(() => {
     if (!token) navigate("/cart");
-    axios.get(url+"/api/v1/order/methods").then(r=>setCards(r.data.card === true)).catch(()=>setCards(false));
+    axios.get(url+"/api/v1/order/methods").then(({data})=>{
+      setCards(data.card === true);
+      setHostedUPI(data.hostedUPI === true);
+    }).catch(()=>setCards(false));
   }, [token,navigate,url]);
 
   const placeOrderHandler = async event => {
@@ -55,7 +59,7 @@ const PlaceOrder = () => {
       if (method === "upi" && response.data.orderId) {
         navigate("/myorders?order="+response.data.orderId);
         window.scrollTo(0,0);
-      } else if (method === "card" && response.data.session_url) {
+      } else if (method !== "upi" && response.data.session_url) {
         window.location.assign(response.data.session_url);
       } else setError("Checkout unavailable. Check My Orders before retrying.");
     } catch (err) {
@@ -176,9 +180,12 @@ const PlaceOrder = () => {
 
           <fieldset className="space-y-2">
             <legend className="text-xl font-semibold">Payment method</legend>
+            {hostedUPI && <label className="block rounded-xl border p-4">
+              <input type="radio" name="method" checked={method==="stripe_upi"} onChange={()=>setMethod("stripe_upi")}/> UPI via Stripe · automatic confirmation
+            </label>}
             <label className="block rounded-xl border p-4">
-              <input type="radio" name="method" checked={method==="upi"} onChange={()=>setMethod("upi")}/> UPI · QR code or app
-              <span className="block text-sm text-gray-600">Submit the transfer reference for merchant verification.</span>
+              <input type="radio" name="method" checked={method==="upi"} onChange={()=>setMethod("upi")}/> Direct UPI · manual confirmation
+              <span className="block text-sm text-gray-600">After paying, submit your UTR. The merchant must confirm the bank credit.</span>
             </label>
             <label className="block rounded-xl border p-4">
               <input type="radio" name="method" disabled={!cards} checked={method==="card"} onChange={()=>setMethod("card")}/> Card via Stripe {cards ? "" : "· Currently unavailable"}

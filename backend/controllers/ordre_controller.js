@@ -3,14 +3,30 @@ const User = require("../models/user_schema");
 const Food = require("../models/food_schema");
 const fallback = require("../config/menu.json");
 const Stripe = require("stripe");
-const stripe = /^sk_live_/.test(process.env.STRIPE_SECRET_KEY || "")
-    ? Stripe(process.env.STRIPE_SECRET_KEY) : null;
+const key = process.env.STRIPE_SECRET_KEY?.trim();
+const stripe = /^sk_live_/.test(key || "") ? Stripe(key,{timeout:10000,maxNetworkRetries:1}) : null;
+let capabilities;
+let expires = 0;
+
+async function methods() {
+    if (!stripe) return {card:false,hostedUPI:false};
+    if (Date.now() < expires) return capabilities;
+    const account = await stripe.accounts.retrieve();
+    const card = account.charges_enabled === true && account.capabilities?.card_payments === "active";
+    capabilities = {card, hostedUPI:card && account.country !== "IN" && process.env.STRIPE_UPI_ENABLED === "true"};
+    expires = Date.now() + 60000;
+    return capabilities;
+}
 const frontend = process.env.FRONTEND_URL || "https://feasto-two.vercel.app";
 const delivery = 1000; // paise
 const fail = (res, message, code = 400) => res.status(code).json({success:false, message});
 const validId = id => typeof id === "string" && /^[\da-f]{24}$/i.test(id);
 
-exports.methods = (req,res) => res.json({card: Boolean(stripe)});
+exports.methods = async (req,res) => {
+    res.set("Cache-Control","no-store");
+    try { return res.json(await methods()); }
+    catch { return res.json({card:false,hostedUPI:false}); }
+};
 
 exports.quote = function quote(requested, menu) {
     if (!Array.isArray(requested) || !requested.length || requested.length > 100) return null;
@@ -31,10 +47,15 @@ exports.quote = function quote(requested, menu) {
 
 exports.placeOrder = async (req,res) => {
     const {userId,items,address,method,amount} = req.body;
-    if (!["upi","card"].includes(method) || !address?.phoneNumber || !address.street)
+    if (!["upi","card","stripe_upi"].includes(method) || !address?.phoneNumber || !address.street)
         return fail(res,"Choose a payment method and complete the delivery address.");
     if (method === "card" && !stripe) return fail(res,"Live card payments are unavailable. Choose UPI.");
     try {
+        if (method !== "upi") {
+            const available = await methods();
+            if (!available.card || (method === "stripe_upi" && !available.hostedUPI))
+                return fail(res,"Stripe is unavailable. Choose direct UPI or try later.");
+        }
         const menu = await Food.find({}, "name price").lean();
         const quote = exports.quote(items, menu.length ? menu : fallback);
         if (!quote || quote.amount !== amount) return fail(res,"Cart or prices changed. Refresh and review your cart.");
@@ -46,7 +67,8 @@ exports.placeOrder = async (req,res) => {
         }
         const lines = [...quote.items, {name:"Delivery",price:delivery/100,quantity:1}];
         const session = await stripe.checkout.sessions.create({
-            mode:"payment", payment_method_types:["card"],
+            mode:"payment", payment_method_types:[method === "stripe_upi" ? "upi" : "card"],
+            customer_email:address.email, client_reference_id:order.id,
             metadata:{orderId:order.id},
             line_items:lines.map(item => ({
                 quantity:item.quantity,
@@ -120,7 +142,7 @@ exports.verifyOrder = async (req,res) => {
         const order = await Order.findOne({_id:orderId,userId}).select("+stripeSession");
         if (!order) return fail(res,"Order unavailable.",404);
         if (order.payment) return res.json({success:true});
-        if (order.method !== "card" || !stripe) return res.json({success:false});
+        if (!["card","stripe_upi"].includes(order.method) || !stripe || !order.stripeSession) return res.json({success:false});
         const session = await stripe.checkout.sessions.retrieve(order.stripeSession);
         return res.json({success:await exports.checkSession(order,session)});
     } catch { return fail(res,"Payment verification unavailable.",503); }
@@ -132,10 +154,11 @@ exports.webhook = async (req,res) => {
     try {
         event = stripe.webhooks.constructEvent(req.body,req.headers["stripe-signature"],process.env.STRIPE_WEBHOOK_SECRET);
     } catch { return res.sendStatus(400); }
-    if (event.type !== "checkout.session.completed") return res.sendStatus(200);
+    if (!["checkout.session.completed","checkout.session.async_payment_succeeded"].includes(event.type)) return res.sendStatus(200);
     try {
         const session = event.data.object;
-        const order = await Order.findOne({method:"card",stripeSession:session.id}).select("+stripeSession");
+        const order = await Order.findOne({method:{$in:["card","stripe_upi"]},stripeSession:session.id}).select("+stripeSession");
+        if (!order && session.metadata?.orderId) return res.sendStatus(503);
         if (order && !order.payment) await exports.checkSession(order,session);
         return res.sendStatus(200);
     } catch { return res.sendStatus(500); }

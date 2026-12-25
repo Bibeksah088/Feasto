@@ -16,7 +16,9 @@ The merchant should use a payment provider with authenticated callbacks if autom
 
 ## Stripe
 
-Configure STRIPE_SECRET_KEY with an activated live secret key. Register the HTTPS endpoint /api/v1/order/webhook on the backend for checkout.session.completed, then set STRIPE_WEBHOOK_SECRET to its signing secret. Set FRONTEND_URL to the deployed storefront origin without a trailing slash. Redeploy the backend. Checkout disables cards with a sandbox key. The return page also retrieves the session on the server.
+Configure STRIPE_SECRET_KEY with an activated live secret key. Register the HTTPS endpoint /api/v1/order/webhook on the backend for checkout.session.completed and checkout.session.async_payment_succeeded, then set STRIPE_WEBHOOK_SECRET to its signing secret. Set FRONTEND_URL to the deployed storefront origin without a trailing slash. Redeploy the backend. Checkout disables cards with a sandbox key. The return page also retrieves the session on the server. The storefront checks the account for enabled charges and active card payments. The production endpoint is https://feasto-vzg9.onrender.com/api/v1/order/webhook.
+
+Only set STRIPE_UPI_ENABLED=true if Stripe has enabled UPI Checkout for your business country and account. Stripe-hosted UPI uses Stripe settlement and can confirm new payments automatically. India-based accounts currently use the direct UPI option. Direct transfers already sent to the personal UPI address still need merchant review.
 
 ## Pricing
 

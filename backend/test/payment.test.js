@@ -56,3 +56,42 @@ test("merchant review checks reference, amount and unpaid state", async t => {
     await api.confirmUPI(id,reference,44);
     assert.deepEqual(update.mock.calls[0].arguments[1],{$set:{payment:true,confirmedReference:reference}});
 });
+
+test("live Stripe checkout checks account capabilities and sends INR paise", async t => {
+    const stripeModule = require.cache[require.resolve("stripe")];
+    const originalStripe = stripeModule.exports;
+    const originalKey = process.env.STRIPE_SECRET_KEY;
+    const modulePath = require.resolve("../controllers/ordre_controller");
+    const originalApi = require.cache[modulePath];
+    t.after(() => {
+        stripeModule.exports = originalStripe;
+        require.cache[modulePath] = originalApi;
+        if (originalKey === undefined) delete process.env.STRIPE_SECRET_KEY;
+        else process.env.STRIPE_SECRET_KEY = originalKey;
+    });
+    const account = {country:"IN",charges_enabled:true,capabilities:{card_payments:"active"}};
+    let session;
+    stripeModule.exports = () => ({
+        accounts:{retrieve:async()=>account},
+        checkout:{sessions:{create:async payload=>{
+            session = payload;
+            return {id:"cs_mock",url:"https://example.invalid/checkout"};
+        }}}
+    });
+    process.env.STRIPE_SECRET_KEY = "sk_live_" + "mock";
+    delete require.cache[modulePath];
+    const live = require(modulePath);
+    const res = {set(){},json:data=>data};
+    assert.deepEqual(await live.methods({},res),{card:true,hostedUPI:false});
+    t.mock.method(require("../models/food_schema"),"find",()=>({lean:async()=>[]}));
+    t.mock.method(Order.prototype,"save",async function(){assert.equal(this.stripeSession,"cs_mock");});
+    const req = {body:{userId:"test",method:"card",items:[{_id:"2",quantity:2}],amount:46,
+        address:{phoneNumber:"fake",street:"Test",email:"test@example.invalid"}}};
+    assert.equal((await live.placeOrder(req,res)).success,true);
+    assert.deepEqual(session.payment_method_types,["card"]);
+    assert.equal(session.line_items.reduce((n,l)=>n+l.quantity*l.price_data.unit_amount,0),4600);
+    assert.equal(session.metadata.orderId,session.client_reference_id);
+    delete require.cache[modulePath];
+    account.charges_enabled = false;
+    assert.equal((await require(modulePath).methods({},res)).card,false);
+});

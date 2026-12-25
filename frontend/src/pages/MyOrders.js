@@ -30,7 +30,7 @@ function UpiPayment({order, refresh}) {
       <p className="font-semibold mb-3">{order.upiAddress}</p>
       <a className="inline-block rounded-xl bg-orange-700 text-white px-5 py-3 font-semibold" href={link}>Open UPI app</a>
     </>}
-    <p className="my-4 text-sm">{order.upiReference ? "Reference " + order.upiReference + " received. Awaiting bank credit review. Do not pay again." : "Already paid? Submit your reference below. Never share your PIN or OTP."}</p>
+    <p className="my-4 text-sm">{order.upiReference ? "Reference " + order.upiReference + " received. The merchant must check the bank credit. This page updates automatically. Do not pay again." : "Already paid? Submit your reference below. Never share your PIN or OTP."}</p>
     <form onSubmit={submit} className="flex flex-wrap gap-2 justify-center">
       <input className="rounded-lg p-3 border w-full max-w-xs" required aria-label="UPI reference" inputMode="numeric" pattern="[0-9]{12}" maxLength={12} placeholder="12-digit UPI reference (UTR)" value={reference} onChange={e=>setReference(e.target.value)}/>
       <button disabled={busy} className="rounded-lg bg-gray-900 text-white p-3">{order.upiReference ? "Correct reference" : "Submit for review"}</button>
@@ -52,6 +52,19 @@ export default function MyOrders() {
     } catch { setError("Could not load orders. Please refresh."); }
   },[url,token]);
   useEffect(()=>{ if(token) refresh(); },[token,refresh]);
+  // Keep order fulfilment separate from payment confirmation.
+  const selected = params.get("order");
+  const watching = orders?.some(o => !o.payment && (o._id === selected || o.upiReference));
+  useEffect(() => {
+    if (!token || !watching) return;
+    const check = () => { if (!document.hidden) refresh(); };
+    const timer = window.setInterval(check, 10000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [token,watching,refresh]);
   if (!token) return <button className="m-8" onClick={()=>setlogin("Login")}>Sign in to view orders</button>;
   return <main className="max-w-2xl mx-auto px-4 my-10 space-y-4">
     <div className="flex justify-between"><h1 className="text-2xl font-bold">My orders</h1><button onClick={refresh}>Refresh status</button></div>
@@ -59,14 +72,15 @@ export default function MyOrders() {
     {orders?.map(order => {
       const open = params.get("order") === order._id;
       return <article key={order._id} className="border p-4 rounded-2xl shadow-sm">
-        <div className="flex justify-between gap-3 font-semibold"><span>{order.payment ? "Paid · "+order.status : order.upiReference ? "Awaiting verification" : "Payment pending"}</span><span>₹{order.amount.toFixed(2)}</span></div>
+        <div className="flex justify-between gap-3 font-semibold"><span role="status" className={order.payment ? "text-green-800" : "text-amber-800"}>{order.payment ? "Payment completed" : order.upiReference ? "Bank credit review pending" : "Payment pending"}</span><span>₹{order.amount.toFixed(2)}</span></div>
+        {order.payment && <p>Delivery status · {order.status}</p>}
         <p className="text-xs text-gray-500 my-2">Order {order._id}</p>
         <p>{order.items.map(i=>i.name+" × "+i.quantity).join(", ")}</p>
         {!order.payment && order.method==="upi" && <>
           <button className="text-orange-800 mt-3 font-semibold" onClick={()=>setParams(open ? {} : {order:order._id})}>{open ? "Hide details" : order.upiReference ? "View reference" : "View UPI payment"}</button>
           {open && <UpiPayment order={order} refresh={refresh}/>}
         </>}
-        {!order.payment && order.method==="card" && <a className="block mt-2 underline" href={"/verify?orderId="+order._id}>Check card payment</a>}
+        {!order.payment && ["card","stripe_upi"].includes(order.method) && <a className="block mt-2 underline" href={"/verify?orderId="+order._id}>Check Stripe payment</a>}
       </article>;
     })}
   </main>;
