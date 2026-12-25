@@ -35,6 +35,7 @@ const PlaceOrder = () => {
   const navigate = useNavigate();
   const [method,setMethod] = useState("upi");
   const [cards,setCards] = useState(false);
+  const [testCard,setTestCard] = useState(false);
   const [hostedUPI,setHostedUPI] = useState(false);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
@@ -42,6 +43,7 @@ const PlaceOrder = () => {
     if (!token) navigate("/cart");
     axios.get(url+"/api/v1/order/methods").then(({data})=>{
       setCards(data.card === true);
+      setTestCard(data.testCard === true);
       setHostedUPI(data.hostedUPI === true);
     }).catch(()=>setCards(false));
   }, [token,navigate,url]);
@@ -187,13 +189,20 @@ const PlaceOrder = () => {
               <input type="radio" name="method" checked={method==="upi"} onChange={()=>setMethod("upi")}/> Direct UPI · manual confirmation
               <span className="block text-sm text-gray-600">After paying, submit your UTR. The merchant must confirm the bank credit.</span>
             </label>
-            <label className="block rounded-xl border p-4">
-              <input type="radio" name="method" disabled={!cards} checked={method==="card"} onChange={()=>setMethod("card")}/> Card via Stripe {cards ? "" : "· Currently unavailable"}
-            </label>
+            {cards && <label className="block rounded-xl border p-4">
+              <input type="radio" name="method" checked={method==="card"} onChange={()=>setMethod("card")}/> Credit or debit card
+            </label>}
+            {testCard && <label className="block rounded-xl border p-4">
+              <input type="radio" name="method" checked={method==="card_test"} onChange={()=>setMethod("card_test")}/> Credit or debit card · Test mode
+              <span className="block text-sm text-gray-700 mt-1">Demo only. No money will be charged and no delivery will be placed.</span>
+              {method==="card_test" && <span className="block rounded-lg p-3 mt-3 text-sm bg-amber-50">
+                Use test card <strong>4242 4242 4242 4242</strong>, any future expiry and any three-digit CVC. Never enter real card details.
+              </span>}
+            </label>}
           </fieldset>
           {error && <p role="alert" className="text-red-700">{error}</p>}
           <button disabled={busy || !totalCartAmount()} className="rounded-xl bg-orange-700 text-white p-4 font-semibold disabled:opacity-50">
-            {busy ? "Starting checkout…" : method==="upi" ? "Generate UPI QR" : "Continue to Stripe"}
+            {busy ? "Starting checkout…" : method==="upi" ? "Generate UPI QR" : method==="card_test" ? "Try test checkout" : "Continue to Stripe"}
           </button>
         </form>
       </div>

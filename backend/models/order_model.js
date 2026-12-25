@@ -27,6 +27,7 @@ const orderSchema=new mongoose.Schema({
         default:Date.now
     },
     method: String,
+    testCompleted: Boolean,
     stripeSession: { type:String, select:false },
     upiAddress: String,
     upiReference: { type:String, select:false },

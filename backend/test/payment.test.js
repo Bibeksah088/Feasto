@@ -75,7 +75,7 @@ test("live Stripe checkout checks account capabilities and sends INR paise", asy
         accounts:{retrieve:async()=>account},
         checkout:{sessions:{create:async payload=>{
             session = payload;
-            return {id:"cs_mock",url:"https://example.invalid/checkout"};
+            return {livemode:true,id:"cs_mock",url:"https://example.invalid/checkout"};
         }}}
     });
     process.env.STRIPE_SECRET_KEY = "sk_live_" + "mock";
@@ -94,4 +94,55 @@ test("live Stripe checkout checks account capabilities and sends INR paise", asy
     delete require.cache[modulePath];
     account.charges_enabled = false;
     assert.equal((await require(modulePath).methods({},res)).card,false);
+});
+
+test("sandbox checkout verifies only demo sessions and leaves paid orders and carts untouched", async t => {
+    const stripeModule = require.cache[require.resolve("stripe")];
+    const originalStripe = stripeModule.exports;
+    const originalKey = process.env.STRIPE_SECRET_KEY;
+    const path = require.resolve("../controllers/ordre_controller");
+    const originalApi = require.cache[path];
+    t.after(() => {
+        stripeModule.exports = originalStripe;
+        require.cache[path] = originalApi;
+        if (originalKey === undefined) delete process.env.STRIPE_SECRET_KEY;
+        else process.env.STRIPE_SECRET_KEY = originalKey;
+    });
+    const session = {id:"cs_mock_test",url:"https://example.invalid",livemode:false,
+        amount_total:4600,currency:"inr",payment_status:"paid"};
+    stripeModule.exports = () => ({
+        balance:{retrieve:async()=>({livemode:false})},
+        checkout:{sessions:{
+            create:async payload=>{
+                assert.equal(payload.customer_email,undefined);
+                session.metadata = payload.metadata;
+                return session;
+            },
+            retrieve:async()=>session
+        }}
+    });
+    process.env.STRIPE_SECRET_KEY = "sk_test_" + "mock";
+    delete require.cache[path];
+    const demo = require(path);
+    const res = {set(){},json:data=>data,status(){return this;}};
+    assert.deepEqual(await demo.methods({},res),{card:false,testCard:true,hostedUPI:false});
+    let order;
+    t.mock.method(require("../models/food_schema"),"find",()=>({lean:async()=>[]}));
+    t.mock.method(Order.prototype,"save",async function(){order=this;});
+    const req = {body:{userId:"test",method:"card",items:[{_id:"2",quantity:2}],amount:46,
+        address:{phoneNumber:"fake",street:"Test",email:"test@example.invalid"}}};
+    assert.equal((await demo.placeOrder(req,res)).success,false);
+    req.body.method = "card_test";
+    assert.equal((await demo.placeOrder(req,res)).session_url,session.url);
+    assert.deepEqual(order.address,{demo:true});
+    assert.equal(await demo.checkSession(order,{...session,livemode:true}),false);
+    t.mock.method(Order,"findOne",()=>({select:async()=>order}));
+    const record = t.mock.method(Order,"updateOne",async()=>({matchedCount:1}));
+    const paid = t.mock.method(Order,"findOneAndUpdate",async()=>order);
+    const cart = t.mock.method(User,"updateOne",async()=>{});
+    assert.deepEqual(await demo.verifyOrder({body:{orderId:order.id,userId:"test"}},res),
+        {success:false,testCompleted:true});
+    assert.deepEqual(record.mock.calls[0].arguments[1],{$set:{testCompleted:true}});
+    assert.equal(paid.mock.callCount(),0);
+    assert.equal(cart.mock.callCount(),0);
 });

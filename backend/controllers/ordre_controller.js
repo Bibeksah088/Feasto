@@ -4,13 +4,21 @@ const Food = require("../models/food_schema");
 const fallback = require("../config/menu.json");
 const Stripe = require("stripe");
 const key = process.env.STRIPE_SECRET_KEY?.trim();
-const stripe = /^sk_live_/.test(key || "") ? Stripe(key,{timeout:10000,maxNetworkRetries:1}) : null;
+const sandbox = /^sk_test_/.test(key || "");
+const stripe = /^(sk_test_|sk_live_)/.test(key || "") ? Stripe(key,{timeout:10000,maxNetworkRetries:1}) : null;
 let capabilities;
 let expires = 0;
 
 async function methods() {
     if (!stripe) return {card:false,hostedUPI:false};
     if (Date.now() < expires) return capabilities;
+    if (sandbox) {
+        // Check the server credential without creating a test session or listing charges.
+        const balance = await stripe.balance.retrieve();
+        capabilities = {card:false, testCard:balance.livemode === false, hostedUPI:false};
+        expires = Date.now() + 60000;
+        return capabilities;
+    }
     const account = await stripe.accounts.retrieve();
     const card = account.charges_enabled === true && account.capabilities?.card_payments === "active";
     capabilities = {card, hostedUPI:card && account.country !== "IN" && process.env.STRIPE_UPI_ENABLED === "true"};
@@ -47,19 +55,19 @@ exports.quote = function quote(requested, menu) {
 
 exports.placeOrder = async (req,res) => {
     const {userId,items,address,method,amount} = req.body;
-    if (!["upi","card","stripe_upi"].includes(method) || !address?.phoneNumber || !address.street)
+    if (!["upi","card","card_test","stripe_upi"].includes(method) || !address?.phoneNumber || !address.street)
         return fail(res,"Choose a payment method and complete the delivery address.");
     if (method === "card" && !stripe) return fail(res,"Live card payments are unavailable. Choose UPI.");
     try {
         if (method !== "upi") {
             const available = await methods();
-            if (!available.card || (method === "stripe_upi" && !available.hostedUPI))
+            if (method === "card_test" ? !available.testCard : !available.card || (method === "stripe_upi" && !available.hostedUPI))
                 return fail(res,"Stripe is unavailable. Choose direct UPI or try later.");
         }
         const menu = await Food.find({}, "name price").lean();
         const quote = exports.quote(items, menu.length ? menu : fallback);
         if (!quote || quote.amount !== amount) return fail(res,"Cart or prices changed. Refresh and review your cart.");
-        const order = new Order({...quote,userId,address,method});
+        const order = new Order({...quote,userId,address: sandbox && method === "card_test" ? {demo:true} : address,method});
         if (method === "upi") {
             order.upiAddress = process.env.UPI_ID || "bibeksah076@oksbi";
             await order.save();
@@ -68,7 +76,7 @@ exports.placeOrder = async (req,res) => {
         const lines = [...quote.items, {name:"Delivery",price:delivery/100,quantity:1}];
         const session = await stripe.checkout.sessions.create({
             mode:"payment", payment_method_types:[method === "stripe_upi" ? "upi" : "card"],
-            customer_email:address.email, client_reference_id:order.id,
+            customer_email:sandbox ? undefined : address.email, client_reference_id:order.id,
             metadata:{orderId:order.id},
             line_items:lines.map(item => ({
                 quantity:item.quantity,
@@ -77,6 +85,7 @@ exports.placeOrder = async (req,res) => {
             success_url:frontend+"/verify?orderId="+order.id,
             cancel_url:frontend+"/cart"
         });
+        if (session.livemode !== !sandbox) throw Error("Unexpected checkout mode");
         order.stripeSession = session.id;
         await order.save();
         return res.json({success:true,session_url:session.url});
@@ -128,9 +137,15 @@ exports.reference = async (req,res) => {
 };
 
 exports.checkSession = async (order, session) => {
-    if (!session.livemode || session.payment_status !== "paid" || session.currency !== "inr" ||
+    const test = order.method === "card_test";
+    if (session.livemode !== !test || session.payment_status !== "paid" || session.currency !== "inr" ||
         session.amount_total !== Math.round(order.amount*100) || session.id !== order.stripeSession ||
         session.metadata?.orderId !== order.id) return false;
+    if (test) {
+        await Order.updateOne({_id:order._id,method:"card_test",stripeSession:session.id},
+            {$set:{testCompleted:true}});
+        return true;
+    }
     await markPaid(order, session.id);
     return true;
 };
@@ -141,10 +156,13 @@ exports.verifyOrder = async (req,res) => {
     try {
         const order = await Order.findOne({_id:orderId,userId}).select("+stripeSession");
         if (!order) return fail(res,"Order unavailable.",404);
+        const test = order.method === "card_test";
+        if (test && order.testCompleted) return res.json({success:false,testCompleted:true});
         if (order.payment) return res.json({success:true});
-        if (!["card","stripe_upi"].includes(order.method) || !stripe || !order.stripeSession) return res.json({success:false});
+        if (!["card","card_test","stripe_upi"].includes(order.method) || !stripe || test !== sandbox || !order.stripeSession) return res.json({success:false});
         const session = await stripe.checkout.sessions.retrieve(order.stripeSession);
-        return res.json({success:await exports.checkSession(order,session)});
+        const verified = await exports.checkSession(order,session);
+        return res.json(test ? {success:false,testCompleted:verified} : {success:verified});
     } catch { return fail(res,"Payment verification unavailable.",503); }
 };
 
@@ -157,7 +175,7 @@ exports.webhook = async (req,res) => {
     if (!["checkout.session.completed","checkout.session.async_payment_succeeded"].includes(event.type)) return res.sendStatus(200);
     try {
         const session = event.data.object;
-        const order = await Order.findOne({method:{$in:["card","stripe_upi"]},stripeSession:session.id}).select("+stripeSession");
+        const order = await Order.findOne({method:{$in:["card","card_test","stripe_upi"]},stripeSession:session.id}).select("+stripeSession");
         if (!order && session.metadata?.orderId) return res.sendStatus(503);
         if (order && !order.payment) await exports.checkSession(order,session);
         return res.sendStatus(200);

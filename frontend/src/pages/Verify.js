@@ -12,6 +12,10 @@ export default function Verify() {
     async function check() {
       try {
         const {data} = await axios.post(url+"/api/v1/order/verify",{orderId},{headers:{token}});
+        if (data.testCompleted) {
+          setMessage("Test payment completed. No money was charged or delivery scheduled.");
+          return;
+        }
         if (data.success) {
           setMessage("Payment confirmed. Thank you!");
           const cart = await axios.post(url+"/api/v1/cart/getcartitems",{},{headers:{token}});
