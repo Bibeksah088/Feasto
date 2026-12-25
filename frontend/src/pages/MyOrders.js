@@ -39,6 +39,15 @@ function UpiPayment({order, refresh}) {
   </div>;
 }
 
+function paymentLabel(order) {
+  if (order.payment) return "Payment completed";
+  if (order.testCompleted) return "Demo complete · Order not placed";
+  if (order.checkoutStatus === "failed") return "Payment failed";
+  if (order.checkoutStatus === "expired") return "Checkout expired";
+  if (order.method === "card_test") return "Demo checkout incomplete";
+  return order.upiReference ? "Bank credit review pending" : "Payment pending";
+}
+
 export default function MyOrders() {
   const {url,token,setlogin} = useContext(StoreContext);
   const [orders,setOrders] = useState(null);
@@ -72,7 +81,7 @@ export default function MyOrders() {
     {orders?.map(order => {
       const open = params.get("order") === order._id;
       return <article key={order._id} className="border p-4 rounded-2xl shadow-sm">
-        <div className="flex justify-between gap-3 font-semibold"><span role="status" className={order.payment ? "text-green-800" : "text-amber-800"}>{order.method==="card_test" ? (order.testCompleted ? "Test payment completed · No charge" : "Test checkout · No charge") : order.payment ? "Payment completed" : order.upiReference ? "Bank credit review pending" : "Payment pending"}</span><span>₹{order.amount.toFixed(2)}</span></div>
+        <div className="flex justify-between gap-3 font-semibold"><span role="status" className={order.payment ? "text-green-800" : "text-amber-800"}>{paymentLabel(order)}</span><span>₹{order.amount.toFixed(2)}</span></div>
         {order.payment && <p>Delivery status · {order.status}</p>}
         <p className="text-xs text-gray-500 my-2">Order {order._id}</p>
         <p>{order.items.map(i=>i.name+" × "+i.quantity).join(", ")}</p>
@@ -80,7 +89,7 @@ export default function MyOrders() {
           <button className="text-orange-800 mt-3 font-semibold" onClick={()=>setParams(open ? {} : {order:order._id})}>{open ? "Hide details" : order.upiReference ? "View reference" : "View UPI payment"}</button>
           {open && <UpiPayment order={order} refresh={refresh}/>}
         </>}
-        {!order.payment && !order.testCompleted && ["card","card_test","stripe_upi"].includes(order.method) && <a className="block mt-2 underline" href={"/verify?orderId="+order._id}>Check Stripe payment</a>}
+        {!order.payment && !order.testCompleted && ["card","card_test","stripe_upi"].includes(order.method) && <a className="block mt-2 underline" href={"/verify?orderId="+order._id}>Check payment status</a>}
       </article>;
     })}
   </main>;

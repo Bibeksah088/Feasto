@@ -28,6 +28,7 @@ const orderSchema=new mongoose.Schema({
     },
     method: String,
     testCompleted: Boolean,
+    checkoutStatus: {type:String,enum:["failed","expired"]},
     stripeSession: { type:String, select:false },
     upiAddress: String,
     upiReference: { type:String, select:false },

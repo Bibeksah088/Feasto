@@ -83,7 +83,7 @@ exports.placeOrder = async (req,res) => {
                 price_data:{currency:"inr",unit_amount:Math.round(item.price*100),product_data:{name:item.name}}
             })),
             success_url:frontend+"/verify?orderId="+order.id,
-            cancel_url:frontend+"/cart"
+            cancel_url:frontend+"/verify?cancelled=1&orderId="+order.id
         });
         if (session.livemode !== !sandbox) throw Error("Unexpected checkout mode");
         order.stripeSession = session.id;
@@ -150,6 +150,21 @@ exports.checkSession = async (order, session) => {
     return true;
 };
 
+async function recordOutcome(order, status) {
+    await Order.updateOne({_id:order._id,stripeSession:order.stripeSession,
+        payment:false,testCompleted:{$ne:true}},{$set:{checkoutStatus:status}});
+}
+
+exports.unpaidStatus = (session, previous) => {
+    const intent = session.payment_intent;
+    if (session.payment_status === "paid" || intent?.status === "processing") return "pending";
+    if (previous === "failed" || (intent?.status === "requires_payment_method" && intent.last_payment_error))
+        return "failed";
+    if (session.status === "expired") return "expired";
+    if (intent?.status === "canceled") return "cancelled";
+    return session.status === "open" ? "open" : "pending";
+};
+
 exports.verifyOrder = async (req,res) => {
     const {userId,orderId} = req.body;
     if (!validId(orderId)) return fail(res,"Invalid order.");
@@ -160,9 +175,13 @@ exports.verifyOrder = async (req,res) => {
         if (test && order.testCompleted) return res.json({success:false,testCompleted:true});
         if (order.payment) return res.json({success:true});
         if (!["card","card_test","stripe_upi"].includes(order.method) || !stripe || test !== sandbox || !order.stripeSession) return res.json({success:false});
-        const session = await stripe.checkout.sessions.retrieve(order.stripeSession);
+        const session = await stripe.checkout.sessions.retrieve(order.stripeSession,{expand:["payment_intent"]});
         const verified = await exports.checkSession(order,session);
-        return res.json(test ? {success:false,testCompleted:verified} : {success:verified});
+        if (verified) return res.json(test ? {success:false,testCompleted:true} : {success:true});
+        const status = exports.unpaidStatus(session,order.checkoutStatus);
+        if (["failed","expired"].includes(status) && status !== order.checkoutStatus)
+            await recordOutcome(order,status);
+        return res.json({success:false,status});
     } catch { return fail(res,"Payment verification unavailable.",503); }
 };
 
@@ -172,12 +191,20 @@ exports.webhook = async (req,res) => {
     try {
         event = stripe.webhooks.constructEvent(req.body,req.headers["stripe-signature"],process.env.STRIPE_WEBHOOK_SECRET);
     } catch { return res.sendStatus(400); }
-    if (!["checkout.session.completed","checkout.session.async_payment_succeeded"].includes(event.type)) return res.sendStatus(200);
+    const failed = event.type === "checkout.session.async_payment_failed";
+    const expired = event.type === "checkout.session.expired";
+    if (!failed && !expired && !["checkout.session.completed","checkout.session.async_payment_succeeded"].includes(event.type)) return res.sendStatus(200);
     try {
         const session = event.data.object;
         const order = await Order.findOne({method:{$in:["card","card_test","stripe_upi"]},stripeSession:session.id}).select("+stripeSession");
         if (!order && session.metadata?.orderId) return res.sendStatus(503);
-        if (order && !order.payment) await exports.checkSession(order,session);
+        if (order && !order.payment && !order.testCompleted && session.livemode === (order.method !== "card_test")) {
+            if (failed || expired) {
+                await recordOutcome(order,failed || order.checkoutStatus === "failed" ? "failed" : "expired");
+            } else {
+                await exports.checkSession(order, session);
+            }
+        }
         return res.sendStatus(200);
     } catch { return res.sendStatus(500); }
 };

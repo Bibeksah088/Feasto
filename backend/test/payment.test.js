@@ -146,3 +146,13 @@ test("sandbox checkout verifies only demo sessions and leaves paid orders and ca
     assert.equal(paid.mock.callCount(),0);
     assert.equal(cart.mock.callCount(),0);
 });
+
+test("declines, expired sessions and unresolved payments have different outcomes", () => {
+    const session = {status:"open",payment_status:"unpaid"};
+    assert.equal(api.unpaidStatus(session),"open");
+    assert.equal(api.unpaidStatus({...session,status:"expired"}),"expired");
+    assert.equal(api.unpaidStatus({...session,payment_intent:{status:"requires_payment_method",last_payment_error:{code:"card_declined"}}}),"failed");
+    assert.equal(api.unpaidStatus({...session,payment_intent:{status:"processing"}}),"pending");
+    assert.equal(api.unpaidStatus({...session,payment_intent:{status:"canceled"}}),"cancelled");
+    assert.equal(api.unpaidStatus({...session,status:"complete"},"failed"),"failed");
+});

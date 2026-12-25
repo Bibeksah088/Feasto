@@ -189,20 +189,19 @@ const PlaceOrder = () => {
               <input type="radio" name="method" checked={method==="upi"} onChange={()=>setMethod("upi")}/> Direct UPI · manual confirmation
               <span className="block text-sm text-gray-600">After paying, submit your UTR. The merchant must confirm the bank credit.</span>
             </label>
-            {cards && <label className="block rounded-xl border p-4">
-              <input type="radio" name="method" checked={method==="card"} onChange={()=>setMethod("card")}/> Credit or debit card
+            {(cards || testCard) && <label className="flex items-center gap-3 rounded-xl border p-4 cursor-pointer has-[:checked]:border-orange-600">
+              <input type="radio" name="method" className="accent-orange-700"
+                checked={method==="card" || method==="card_test"}
+                onChange={()=>setMethod(testCard ? "card_test" : "card")}/>
+              <span>Credit or debit card</span>
             </label>}
-            {testCard && <label className="block rounded-xl border p-4">
-              <input type="radio" name="method" checked={method==="card_test"} onChange={()=>setMethod("card_test")}/> Credit or debit card · Test mode
-              <span className="block text-sm text-gray-700 mt-1">Demo only. No money will be charged and no delivery will be placed.</span>
-              {method==="card_test" && <span className="block rounded-lg p-3 mt-3 text-sm bg-amber-50">
-                Use test card <strong>4242 4242 4242 4242</strong>, any future expiry and any three-digit CVC. Never enter real card details.
-              </span>}
-            </label>}
+            {method==="card_test" && <p className="text-sm text-stone-600" role="note">
+              Stripe sandbox · Use a test card only. For real orders, choose UPI.
+            </p>}
           </fieldset>
           {error && <p role="alert" className="text-red-700">{error}</p>}
           <button disabled={busy || !totalCartAmount()} className="rounded-xl bg-orange-700 text-white p-4 font-semibold disabled:opacity-50">
-            {busy ? "Starting checkout…" : method==="upi" ? "Generate UPI QR" : method==="card_test" ? "Try test checkout" : "Continue to Stripe"}
+            {busy ? "Starting checkout…" : method==="upi" ? "Generate UPI QR" : "Continue to payment"}
           </button>
         </form>
       </div>
